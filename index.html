@@ -42,11 +42,11 @@
       <div id="title-custom-badge" class="custom-ready-badge hidden"></div>
 
       <div class="title-footer">
-        <span>20 座經典名城</span>
+        <span>20 座立體名城</span>
         <span>•</span>
-        <span>66 位三國名將</span>
+        <span>90 位三國名將</span>
         <span>•</span>
-        <span>雙劇本・單挑・計謀・存檔</span>
+        <span>4 大劇本・寶物・絕招・結義</span>
       </div>
     </div>
   </div>
@@ -123,6 +123,7 @@
       <div class="top-actions">
         <button id="btn-auto-domestic-all" class="btn-tool" title="幫所有自家城池自動安排本回合內政">⚡ 一鍵內政</button>
         <button id="btn-treasury" class="btn-tool">💎 寶庫</button>
+        <button id="btn-rankings" class="btn-tool">🏆 英雄榜</button>
         <button id="btn-diplomacy" class="btn-tool">🤝 外交</button>
         <button id="btn-encyclopedia" class="btn-tool">📜 名將錄</button>
         <button id="btn-chronicle" class="btn-tool">📰 戰報</button>
@@ -255,6 +256,10 @@
             <div class="bar-label"><span>士氣</span><strong id="bl-morale-text">80</strong></div>
             <div class="bar-track"><div id="bl-morale-bar" class="bar-fill bar-morale"></div></div>
           </div>
+          <div class="bar-group">
+            <div class="bar-label"><span>🔥 無雙戰意（滿 100 放大絕！）</span><strong id="bl-rage-text">25/100</strong></div>
+            <div class="bar-track"><div id="bl-rage-bar" class="bar-fill bar-qi"></div></div>
+          </div>
           <div class="bar-group" id="bl-def-group">
             <div class="bar-label"><span>城防</span><strong id="bl-def-text">50</strong></div>
             <div class="bar-track"><div id="bl-def-bar" class="bar-fill bar-def"></div></div>
@@ -323,10 +328,20 @@
           <strong>⚡ 發起單挑</strong>
           <span>主將一對一決鬥</span>
         </button>
+        <button class="cmd-btn cmd-ult" data-cmd="ultimate" id="btn-battle-ult" disabled>
+          <strong>🐉 無雙大絕招</strong>
+          <span>戰意 100 時釋放必殺！</span>
+        </button>
         <button class="cmd-btn cmd-retreat" data-cmd="retreat" id="btn-battle-retreat">
           <strong>🏳️ 鳴金撤退</strong>
           <span>保住殘兵退回本城</span>
         </button>
+      </div>
+      <!-- 無雙大絕招全畫面震撼演出條 -->
+      <div id="ult-banner" class="ult-banner hidden">
+        <div id="ult-banner-hero" class="ult-banner-hero">關羽・無雙發動</div>
+        <div id="ult-banner-name" class="ult-banner-name">青龍偃月斬！</div>
+        <div id="ult-banner-quote" class="ult-banner-quote">青龍刀芒劈開千軍！</div>
       </div>
     </div>
   </div>
