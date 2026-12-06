@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>三國志：群雄霸業</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 主標題畫面 -->
+  <div id="title-screen" class="screen active">
+    <div class="title-bg-pattern"></div>
+    <div class="title-card">
+      <div class="title-corner tl"></div>
+      <div class="title-corner tr"></div>
+      <div class="title-corner bl"></div>
+      <div class="title-corner br"></div>
+      <div class="imperial-seal">霸業</div>
+      <div class="title-subtitle">古風君主戰略遊戲</div>
+      <h1 class="main-title">三國志：群雄霸業</h1>
+      <p class="title-tagline">運籌帷幄・招賢納士・決戰沙場・統一天下</p>
+
+      <div class="title-hero-strip" aria-hidden="true">
+        <div class="hero-thumb"><img src="assets/portraits/caocao.jpg" alt="曹操" /><span>曹操</span></div>
+        <div class="hero-thumb"><img src="assets/portraits/liubei.jpg" alt="劉備" /><span>劉備</span></div>
+        <div class="hero-thumb"><img src="assets/portraits/guanyu.jpg" alt="關羽" /><span>關羽</span></div>
+        <div class="hero-thumb"><img src="assets/portraits/zhugeliang.jpg" alt="諸葛亮" /><span>諸葛亮</span></div>
+        <div class="hero-thumb"><img src="assets/portraits/zhouyu.jpg" alt="周瑜" /><span>周瑜</span></div>
+        <div class="hero-thumb"><img src="assets/portraits/lubu.jpg" alt="呂布" /><span>呂布</span></div>
+        <div class="hero-thumb"><img src="assets/portraits/diaochan.jpg" alt="貂蟬" /><span>貂蟬</span></div>
+      </div>
+
+      <div class="title-menu">
+        <button id="btn-new-game" class="btn-primary btn-large">開始新遊戲</button>
+        <button id="btn-continue-auto" class="btn-secondary btn-large hidden">繼續上次進度</button>
+        <button id="btn-open-load-title" class="btn-secondary btn-large">讀取存檔</button>
+        <button id="btn-open-custom-title" class="btn-outline btn-large">自創武將／自創勢力</button>
+      </div>
+
+      <div id="title-custom-badge" class="custom-ready-badge hidden"></div>
+
+      <div class="title-footer">
+        <span>20 座經典名城</span>
+        <span>•</span>
+        <span>66 位三國名將</span>
+        <span>•</span>
+        <span>雙劇本・單挑・計謀・存檔</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 劇本與勢力選擇畫面 -->
+  <div id="setup-screen" class="screen">
+    <div class="setup-container">
+      <div class="setup-header">
+        <button id="btn-setup-back" class="btn-ghost">← 返回主畫面</button>
+        <h2>選擇劇本與勢力</h2>
+        <div class="setup-header-right">
+          <button id="btn-setup-custom" class="btn-outline">自創武將設定</button>
+        </div>
+      </div>
+
+      <div class="setup-body">
+        <div class="setup-col setup-left">
+          <h3 class="section-heading">一、選擇劇本年代</h3>
+          <div id="scenario-list" class="scenario-list"></div>
+
+          <h3 class="section-heading">二、選擇難度</h3>
+          <div id="difficulty-list" class="difficulty-list">
+            <button class="diff-btn active" data-diff="easy">
+              <strong>簡單</strong>
+              <span>資源豐厚、適合輕鬆統一天下</span>
+            </button>
+            <button class="diff-btn" data-diff="normal">
+              <strong>普通</strong>
+              <span>經典平衡、各勢力勢均力敵</span>
+            </button>
+            <button class="diff-btn" data-diff="hard">
+              <strong>困難</strong>
+              <span>電腦對手積極擴張、考驗謀略</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setup-col setup-right">
+          <h3 class="section-heading">三、選擇你要扮演的勢力</h3>
+          <div id="faction-list" class="faction-list"></div>
+          <div id="faction-preview" class="faction-preview"></div>
+        </div>
+      </div>
+
+      <div class="setup-footer">
+        <div id="setup-custom-note" class="setup-custom-note"></div>
+        <button id="btn-launch-game" class="btn-primary btn-large">登壇拜將，開始稱霸！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 遊戲主畫面 -->
+  <div id="game-screen" class="screen">
+    <!-- 頂部狀態列 -->
+    <header class="top-bar">
+      <div class="top-left">
+        <div class="date-badge">
+          <span id="hud-year-month">194年 1月</span>
+          <span id="hud-season" class="season-tag season-spring">春</span>
+        </div>
+        <div class="faction-badge">
+          <span id="hud-faction-flag" class="flag-dot"></span>
+          <strong id="hud-faction-name">曹操</strong>
+          <span id="hud-difficulty-tag" class="mini-tag">普通</span>
+        </div>
+        <div class="empire-stats">
+          <span title="擁有城池數">🏯 <strong id="hud-cities">0</strong>/20 城</span>
+          <span title="麾下武將數">⚔️ <strong id="hud-officers">0</strong> 將</span>
+          <span title="全國總兵力">🛡️ <strong id="hud-troops">0</strong> 兵</span>
+          <span title="君主名聲">👑 名聲 <strong id="hud-reputation">50</strong></span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-auto-domestic-all" class="btn-tool" title="幫所有自家城池自動安排本回合內政">⚡ 一鍵內政</button>
+        <button id="btn-treasury" class="btn-tool">💎 寶庫</button>
+        <button id="btn-diplomacy" class="btn-tool">🤝 外交</button>
+        <button id="btn-encyclopedia" class="btn-tool">📜 名將錄</button>
+        <button id="btn-chronicle" class="btn-tool">📰 戰報</button>
+        <button id="btn-save-load" class="btn-tool">💾 存讀檔</button>
+        <button id="btn-help" class="btn-tool">❓ 導覽</button>
+        <button id="btn-bgm" class="btn-tool" title="開啟或關閉古風背景音樂">🎵 音樂</button>
+        <button id="btn-mute" class="btn-tool" title="開啟或關閉全部聲音">🔊</button>
+        <button id="btn-return-title" class="btn-tool">🏠</button>
+        <button id="btn-end-turn" class="btn-end-turn">結束回合 ▶</button>
+      </div>
+    </header>
+
+    <!-- 中間主要區域：左側大地圖 + 右側城池操作面板 -->
+    <div class="game-main" id="game-main">
+      <div class="map-stage" id="map-stage">
+        <div id="map-container" class="map-container"></div>
+        <div id="map-tooltip" class="map-tooltip hidden"></div>
+        <div id="map-banner-toast" class="map-banner-toast hidden"></div>
+        <!-- 手機與電腦地圖縮放／展開控制鈕 -->
+        <div class="map-controls" id="map-controls">
+          <button type="button" class="map-ctrl-btn" id="btn-map-zoom-in" title="放大地圖">＋</button>
+          <button type="button" class="map-ctrl-btn" id="btn-map-zoom-out" title="縮小地圖">－</button>
+          <button type="button" class="map-ctrl-btn" id="btn-map-fit" title="查看全國全覽">全覽</button>
+          <button type="button" class="map-ctrl-btn map-ctrl-expand" id="btn-map-expand" title="放大／縮小地圖區域">↕大圖</button>
+        </div>
+        <!-- 勢力圖例 -->
+        <div id="map-legend" class="map-legend"></div>
+      </div>
+
+      <!-- 右側城池詳情與指令面板 -->
+      <aside class="side-panel" id="side-panel">
+        <div id="city-header" class="city-header">
+          <div class="city-title-row">
+            <span id="panel-city-flag" class="flag-dot large"></span>
+            <div style="min-width:0;flex:1;">
+              <h2 id="panel-city-name">許昌</h2>
+              <div id="panel-city-owner" class="city-owner-text">曹操軍</div>
+            </div>
+            <div class="city-switcher" title="快速切換自家城池">
+              <button type="button" id="btn-prev-city" class="btn-switch-city" aria-label="上一座自家城">◀</button>
+              <button type="button" id="btn-next-city" class="btn-switch-city" aria-label="下一座自家城">▶</button>
+            </div>
+            <span id="panel-city-tier" class="city-tier-badge">大城</span>
+          </div>
+          <div id="panel-governor-row" class="governor-row hidden">
+            <div id="gov-summary" class="gov-summary"></div>
+            <div class="gov-actions">
+              <button type="button" id="btn-open-governor" class="btn-mini btn-gov">👑 委任太守</button>
+              <button type="button" id="btn-city-auto-domestic" class="btn-mini">⚡ 立即治理</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 城池數值格 -->
+        <div class="city-metrics">
+          <div class="metric-box"><span class="metric-label">💰 金錢</span><strong id="m-gold">0</strong></div>
+          <div class="metric-box"><span class="metric-label">🌾 糧草</span><strong id="m-food">0</strong></div>
+          <div class="metric-box"><span class="metric-label">🛡️ 兵力</span><strong id="m-troops">0</strong></div>
+          <div class="metric-box"><span class="metric-label">🔥 士氣</span><strong id="m-morale">0</strong><div class="metric-mini-bar"><div id="mb-morale" class="mm-fill mm-morale"></div></div></div>
+          <div class="metric-box"><span class="metric-label">🌾 農業</span><strong id="m-agri">0</strong><div class="metric-mini-bar"><div id="mb-agri" class="mm-fill mm-agri"></div></div></div>
+          <div class="metric-box"><span class="metric-label">🏮 商業</span><strong id="m-comm">0</strong><div class="metric-mini-bar"><div id="mb-comm" class="mm-fill mm-comm"></div></div></div>
+          <div class="metric-box"><span class="metric-label">🧱 城防</span><strong id="m-def">0</strong><div class="metric-mini-bar"><div id="mb-def" class="mm-fill mm-def"></div></div></div>
+          <div class="metric-box"><span class="metric-label">🎖️ 武將</span><strong id="m-offcount">0</strong></div>
+        </div>
+
+        <!-- 功能分頁籤（手機版點擊直接跳出寬敞專屬視窗！） -->
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-tab="domestic"><span class="tab-ico">🌾</span><span>內政</span></button>
+          <button class="tab-btn" data-tab="personnel"><span class="tab-ico">🤝</span><span>人事</span></button>
+          <button class="tab-btn" data-tab="scheme"><span class="tab-ico">🔥</span><span>計謀</span></button>
+          <button class="tab-btn" data-tab="military"><span class="tab-ico">⚔️</span><span>軍事</span></button>
+          <button class="tab-btn" data-tab="officers"><span class="tab-ico">🎖️</span><span>駐將</span></button>
+        </div>
+
+        <!-- 分頁內容區 -->
+        <div id="panel-tab-content" class="panel-tab-content"></div>
+      </aside>
+    </div>
+
+    <!-- 底部即時戰報跑馬條 -->
+    <footer class="bottom-bar">
+      <span class="ticker-label">天下快報</span>
+      <div id="latest-news" class="ticker-text">歡迎來到《三國志：群雄霸業》！請點選你的城池開始建設與徵兵。</div>
+    </footer>
+  </div>
+
+  <!-- 通用對話框遮罩 -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div id="modal-box" class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">標題</h3>
+        <button id="modal-close" class="modal-close">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- 戰場指令對決專屬視窗 -->
+  <div id="battle-overlay" class="modal-overlay hidden">
+    <div class="battle-modal">
+      <div class="battle-header">
+        <div class="battle-title-group">
+          <span id="battle-mode-badge" class="battle-mode-badge">攻城戰</span>
+          <h2 id="battle-title">攻打 洛陽</h2>
+        </div>
+        <div class="battle-round-info">
+          第 <strong id="battle-round">1</strong> / 12 回合
+          <span id="battle-advantage" class="advantage-pill"></span>
+        </div>
+      </div>
+
+      <div class="battle-arena">
+        <!-- 我方陣營 -->
+        <div class="army-card army-attacker" id="battle-left-card">
+          <div class="army-header">
+            <div id="bl-portrait"></div>
+            <div>
+              <div class="army-faction"><span id="bl-flag" class="flag-dot"></span> <span id="bl-faction-name">我軍</span></div>
+              <div id="bl-generals" class="army-generals">主將：曹操</div>
+            </div>
+            <span id="bl-troop-type" class="troop-badge">騎兵</span>
+          </div>
+          <div class="army-skills" id="bl-skills"></div>
+          <div class="bar-group">
+            <div class="bar-label"><span>兵力</span><strong id="bl-troops-text">5000 / 5000</strong></div>
+            <div class="bar-track"><div id="bl-troops-bar" class="bar-fill bar-hp"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label"><span>士氣</span><strong id="bl-morale-text">80</strong></div>
+            <div class="bar-track"><div id="bl-morale-bar" class="bar-fill bar-morale"></div></div>
+          </div>
+          <div class="bar-group" id="bl-def-group">
+            <div class="bar-label"><span>城防</span><strong id="bl-def-text">50</strong></div>
+            <div class="bar-track"><div id="bl-def-bar" class="bar-fill bar-def"></div></div>
+          </div>
+        </div>
+
+        <!-- 中央交鋒特效區 -->
+        <div class="battle-vs-center">
+          <div class="vs-emblem">決戰</div>
+          <div id="battle-fx" class="battle-fx"></div>
+          <div id="battle-status-hint" class="battle-status-hint"></div>
+        </div>
+
+        <!-- 敵方陣營 -->
+        <div class="army-card army-defender" id="battle-right-card">
+          <div class="army-header">
+            <div id="br-portrait"></div>
+            <div>
+              <div class="army-faction"><span id="br-flag" class="flag-dot"></span> <span id="br-faction-name">敵軍</span></div>
+              <div id="br-generals" class="army-generals">主將：呂布</div>
+            </div>
+            <span id="br-troop-type" class="troop-badge">騎兵</span>
+          </div>
+          <div class="army-skills" id="br-skills"></div>
+          <div class="bar-group">
+            <div class="bar-label"><span>兵力</span><strong id="br-troops-text">4000 / 4000</strong></div>
+            <div class="bar-track"><div id="br-troops-bar" class="bar-fill bar-hp-enemy"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label"><span>士氣</span><strong id="br-morale-text">75</strong></div>
+            <div class="bar-track"><div id="br-morale-bar" class="bar-fill bar-morale"></div></div>
+          </div>
+          <div class="bar-group" id="br-def-group">
+            <div class="bar-label"><span>城防</span><strong id="br-def-text">60</strong></div>
+            <div class="bar-track"><div id="br-def-bar" class="bar-fill bar-def"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 戰報記錄區 -->
+      <div id="battle-log" class="battle-log"></div>
+
+      <!-- 戰場指令區 -->
+      <div id="battle-commands" class="battle-commands">
+        <button class="cmd-btn cmd-charge" data-cmd="charge">
+          <strong>⚔️ 突擊衝鋒</strong>
+          <span>高傷害・耗少量士氣</span>
+        </button>
+        <button class="cmd-btn cmd-volley" data-cmd="volley">
+          <strong>🏹 弓箭齊射</strong>
+          <span>穩健遠程消耗敵軍</span>
+        </button>
+        <button class="cmd-btn cmd-fire" data-cmd="fire">
+          <strong>🔥 軍師火攻</strong>
+          <span>看智力・兼破城防與士氣</span>
+        </button>
+        <button class="cmd-btn cmd-rally" data-cmd="rally">
+          <strong>🥁 鼓舞振氣</strong>
+          <span>大幅回復我軍士氣並穩守</span>
+        </button>
+        <button class="cmd-btn cmd-defend" data-cmd="defend">
+          <strong>🛡️ 穩固防禦</strong>
+          <span>減傷 45% 並伺機反擊</span>
+        </button>
+        <button class="cmd-btn cmd-duel" data-cmd="duel" id="btn-battle-duel">
+          <strong>⚡ 發起單挑</strong>
+          <span>主將一對一決鬥</span>
+        </button>
+        <button class="cmd-btn cmd-retreat" data-cmd="retreat" id="btn-battle-retreat">
+          <strong>🏳️ 鳴金撤退</strong>
+          <span>保住殘兵退回本城</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 武將單挑專屬視窗 -->
+  <div id="duel-overlay" class="modal-overlay hidden">
+    <div class="duel-modal">
+      <div class="duel-header">
+        <span class="imperial-seal small">單挑</span>
+        <h2>武將一騎討！</h2>
+        <span id="duel-round-text">第 1 合</span>
+      </div>
+
+      <div class="duel-fighters">
+        <div class="duel-fighter">
+          <div id="duel-p-avatar" class="duel-portrait-wrap"></div>
+          <h3 id="duel-p-name">關羽</h3>
+          <div class="duel-stat-line">武力 <strong id="duel-p-war">97</strong></div>
+          <div class="bar-group">
+            <div class="bar-label"><span>體力</span><strong id="duel-p-hp-text">100/100</strong></div>
+            <div class="bar-track"><div id="duel-p-hp-bar" class="bar-fill bar-hp"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label"><span>無雙氣力</span><strong id="duel-p-qi-text">0/100</strong></div>
+            <div class="bar-track"><div id="duel-p-qi-bar" class="bar-fill bar-qi"></div></div>
+          </div>
+        </div>
+
+        <div class="duel-center">
+          <div class="duel-vs">VS</div>
+          <div id="duel-clash-text" class="duel-clash-text">雙方策馬而出，氣氛劍拔弩張！</div>
+        </div>
+
+        <div class="duel-fighter">
+          <div id="duel-e-avatar" class="duel-portrait-wrap"></div>
+          <h3 id="duel-e-name">呂布</h3>
+          <div class="duel-stat-line">武力 <strong id="duel-e-war">100</strong></div>
+          <div class="bar-group">
+            <div class="bar-label"><span>體力</span><strong id="duel-e-hp-text">100/100</strong></div>
+            <div class="bar-track"><div id="duel-e-hp-bar" class="bar-fill bar-hp-enemy"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label"><span>無雙氣力</span><strong id="duel-e-qi-text">0/100</strong></div>
+            <div class="bar-track"><div id="duel-e-qi-bar" class="bar-fill bar-qi"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="duel-log" class="duel-log"></div>
+
+      <div id="duel-moves" class="duel-moves">
+        <button class="duel-btn" data-move="heavy">
+          <strong>💥 猛力強攻</strong>
+          <span>剋「巧招」・高傷害</span>
+        </button>
+        <button class="duel-btn" data-move="feint">
+          <strong>🌀 靈巧破招</strong>
+          <span>剋「防禦」・集氣快</span>
+        </button>
+        <button class="duel-btn" data-move="guard">
+          <strong>🛡️ 沉穩反擊</strong>
+          <span>剋「猛攻」・減傷反打</span>
+        </button>
+        <button class="duel-btn duel-ult" data-move="ult" id="btn-duel-ult" disabled>
+          <strong>🔥 無雙必殺</strong>
+          <span>氣力 100 時可釋放！</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 腳本依序載入（支援直接點開本機檔案遊玩） -->
+  <script src="js/sound.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/portraits.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
