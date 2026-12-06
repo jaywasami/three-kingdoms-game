@@ -147,6 +147,7 @@
     <div class="game-main" id="game-main">
       <div class="map-stage" id="map-stage">
         <div id="map-container" class="map-container"></div>
+        <div id="map-weather-layer" class="map-weather-layer" aria-hidden="true"></div>
         <div id="map-tooltip" class="map-tooltip hidden"></div>
         <div id="map-banner-toast" class="map-banner-toast hidden"></div>
         <!-- 手機與電腦地圖縮放／展開控制鈕 -->
@@ -352,11 +353,14 @@
           <span>保住殘兵退回本城</span>
         </button>
       </div>
-      <!-- 無雙大絕招全畫面震撼演出條 -->
+      <!-- 無雙大絕招全畫面震撼演出條（含名將立繪特寫！） -->
       <div id="ult-banner" class="ult-banner hidden">
-        <div id="ult-banner-hero" class="ult-banner-hero">關羽・無雙發動</div>
-        <div id="ult-banner-name" class="ult-banner-name">青龍偃月斬！</div>
-        <div id="ult-banner-quote" class="ult-banner-quote">青龍刀芒劈開千軍！</div>
+        <div id="ult-banner-portrait" class="ult-banner-portrait"></div>
+        <div class="ult-banner-text">
+          <div id="ult-banner-hero" class="ult-banner-hero">關羽・無雙發動</div>
+          <div id="ult-banner-name" class="ult-banner-name">青龍偃月斬！</div>
+          <div id="ult-banner-quote" class="ult-banner-quote">青龍刀芒劈開千軍！</div>
+        </div>
       </div>
     </div>
   </div>
@@ -371,7 +375,7 @@
       </div>
 
       <div class="duel-fighters">
-        <div class="duel-fighter">
+        <div class="duel-fighter" id="duel-p-card">
           <div id="duel-p-avatar" class="duel-portrait-wrap"></div>
           <h3 id="duel-p-name">關羽</h3>
           <div class="duel-stat-line">武力 <strong id="duel-p-war">97</strong></div>
@@ -386,11 +390,11 @@
         </div>
 
         <div class="duel-center">
-          <div class="duel-vs">VS</div>
+          <div class="duel-vs" id="duel-vs-badge">VS</div>
           <div id="duel-clash-text" class="duel-clash-text">雙方策馬而出，氣氛劍拔弩張！</div>
         </div>
 
-        <div class="duel-fighter">
+        <div class="duel-fighter" id="duel-e-card">
           <div id="duel-e-avatar" class="duel-portrait-wrap"></div>
           <h3 id="duel-e-name">呂布</h3>
           <div class="duel-stat-line">武力 <strong id="duel-e-war">100</strong></div>
@@ -427,6 +431,10 @@
       </div>
     </div>
   </div>
+
+  <!-- 回合／季節轉換卷軸橫幅與全畫面慶祝特效層（完全不阻擋點擊！） -->
+  <div id="turn-banner" class="turn-banner hidden" aria-hidden="true"></div>
+  <div id="fx-overlay-layer" class="fx-overlay-layer" aria-hidden="true"></div>
 
   <!-- 腳本依序載入（支援直接點開本機檔案遊玩） -->
   <script src="js/sound.js"></script>

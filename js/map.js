@@ -640,17 +640,73 @@ window.MapView = (function () {
       if (t < 1) {
         requestAnimationFrame(step);
       } else {
-        setTimeout(finishOnce, 120);
+        // 兵臨城下撞擊光環！
+        const ring = el('circle', {
+          cx: toCity.x, cy: toCity.y, r: 22,
+          fill: 'none', stroke: '#ffd86b', 'stroke-width': 5, opacity: 0.95,
+          class: 'map-fx-ring'
+        }, animLayer);
+        void ring;
+        setTimeout(finishOnce, 200);
       }
     }
     requestAnimationFrame(step);
     // 保底機制：避免手機省電模式下動畫暫停而卡住進不了戰場
-    setTimeout(finishOnce, duration + 250);
+    setTimeout(finishOnce, duration + 320);
+  }
+
+  // 在指定城池上播放即時動態特效（內政閃光、火計烈焰、內應暗紋、攻克城池煙火！）
+  function playCityEffect(city, type = 'gold', labelText = '') {
+    if (!city) return;
+    const animLayer = document.getElementById('map-anim-layer');
+    if (!animLayer) return;
+
+    const palette = {
+      gold:    { stroke: '#f5b82e', fill: '#ffe58f', badgeBg: '#7a4a06', icon: '✨' },
+      fire:    { stroke: '#e8431a', fill: '#ff9642', badgeBg: '#8c1c11', icon: '🔥' },
+      spy:     { stroke: '#8c45cc', fill: '#d6a8ff', badgeBg: '#4a1b7a', icon: '🚪' },
+      capture: { stroke: '#e02820', fill: '#ffd75e', badgeBg: '#991810', icon: '🚩' }
+    }[type] || { stroke: '#f5b82e', fill: '#ffe58f', badgeBg: '#7a4a06', icon: '✨' };
+
+    const g = el('g', { transform: `translate(${city.x}, ${city.y})`, class: 'map-city-fx-group' }, animLayer);
+
+    // 擴散衝擊光環（攻城勝利雙重光環！）
+    el('circle', { r: 22, fill: 'none', stroke: palette.stroke, 'stroke-width': type === 'capture' ? 6 : 4, class: 'map-fx-ring' }, g);
+    if (type === 'capture' || type === 'fire') {
+      el('circle', { r: 16, fill: 'none', stroke: palette.fill, 'stroke-width': 3.5, class: 'map-fx-ring map-fx-ring-delay' }, g);
+    }
+
+    // 放射火花／星芒粒子（6～8 顆輕量圓點）
+    const count = type === 'capture' ? 8 : 6;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count;
+      const dist = type === 'capture' ? 46 : 34;
+      const tx = (Math.cos(ang) * dist).toFixed(1);
+      const ty = (Math.sin(ang) * dist).toFixed(1);
+      const dot = el('circle', { r: type === 'capture' ? 4.5 : 3.5, fill: i % 2 === 0 ? palette.fill : palette.stroke, class: 'map-fx-spark' }, g);
+      dot.style.setProperty('--tx', `${tx}px`);
+      dot.style.setProperty('--ty', `${ty}px`);
+    }
+
+    // 上浮文字標籤
+    if (labelText) {
+      const fg = el('g', { class: 'map-fx-float-label' }, g);
+      const fullTxt = `${palette.icon} ${labelText}`;
+      const w = Math.max(76, fullTxt.length * 12 + 16);
+      el('rect', { x: -w / 2, y: -56, width: w, height: 24, rx: 12, fill: palette.badgeBg, stroke: palette.fill, 'stroke-width': 1.5 }, fg);
+      const txt = el('text', { x: 0, y: -40, 'text-anchor': 'middle', fill: '#fffdf5', 'font-size': 13.5, 'font-weight': 800 }, fg);
+      txt.textContent = fullTxt;
+    }
+
+    setTimeout(() => {
+      if (g.parentNode) g.parentNode.removeChild(g);
+    }, 1150);
   }
 
   return {
     render,
     animateMarch,
+    playCityEffect,
     zoomBy,
     resetFit,
     focusCity(city) {

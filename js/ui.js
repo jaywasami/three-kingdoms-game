@@ -34,6 +34,158 @@
     if (ticker) ticker.textContent = msg;
   }
 
+  // ==================== ✨ 全遊戲流暢動畫系統（戰場特效・單挑火花・季節飄落・換月卷軸・慶祝煙火） ====================
+  const AnimFX = (function () {
+    let lastWeatherSeason = null;
+    let turnBannerTimer = null;
+
+    // 1. 大地圖四季飄落特效（春櫻・夏螢・秋楓・冬雪，完全不阻擋點擊！）
+    function updateSeasonWeather(month) {
+      const layer = document.getElementById('map-weather-layer');
+      if (!layer) return;
+      const season = month >= 3 && month <= 5 ? 'spring'
+        : month >= 6 && month <= 8 ? 'summer'
+        : month >= 9 && month <= 11 ? 'autumn' : 'winter';
+      if (season === lastWeatherSeason && layer.childElementCount > 0) return;
+      lastWeatherSeason = season;
+      layer.innerHTML = '';
+
+      const cfg = {
+        spring: { cls: 'wp-spring', chars: ['🌸', '❀'], count: 10 },
+        summer: { cls: 'wp-summer', chars: ['✦', '•'],   count: 11 },
+        autumn: { cls: 'wp-autumn', chars: ['🍁', '🍂'], count: 10 },
+        winter: { cls: 'wp-winter', chars: ['❄', '•'],   count: 14 }
+      }[season];
+
+      for (let i = 0; i < cfg.count; i++) {
+        const p = document.createElement('span');
+        p.className = `weather-particle ${cfg.cls}`;
+        p.textContent = cfg.chars[i % cfg.chars.length];
+        p.style.left = `${(i * 9.3 + (i % 3) * 3) % 98}%`;
+        p.style.animationDuration = `${6.5 + (i % 5) * 1.4}s`;
+        p.style.animationDelay = `${-(i * 0.85)}s`;
+        p.style.fontSize = season === 'winter' ? `${10 + (i % 3) * 4}px` : `${12 + (i % 3) * 3}px`;
+        layer.appendChild(p);
+      }
+    }
+
+    // 2. 戰場攻防特效（刀光劍影・箭雨・烈焰・無雙衝擊・鼓舞光環＋飄浮傷害數字！）
+    function spawnBattleVfx(targetEl, type, floatText, isHeal = false) {
+      if (!targetEl) return;
+      if (floatText) {
+        const pop = document.createElement('div');
+        pop.className = `dmg-float ${isHeal ? 'dmg-heal' : type === 'ultimate' ? 'dmg-ult' : 'dmg-hit'}`;
+        pop.textContent = floatText;
+        targetEl.appendChild(pop);
+        setTimeout(() => pop.remove(), 1100);
+      }
+
+      if (type === 'charge' || type === 'ultimate') {
+        const slash = document.createElement('div');
+        slash.className = type === 'ultimate' ? 'vfx-slash vfx-slash-ult' : 'vfx-slash';
+        targetEl.appendChild(slash);
+        setTimeout(() => slash.remove(), 620);
+      } else if (type === 'volley') {
+        for (let i = 0; i < 6; i++) {
+          const arr = document.createElement('div');
+          arr.className = 'vfx-arrow';
+          arr.style.top = `${16 + i * 13}%`;
+          arr.style.animationDelay = `${i * 55}ms`;
+          targetEl.appendChild(arr);
+          setTimeout(() => arr.remove(), 750);
+        }
+      } else if (type === 'fire') {
+        for (let i = 0; i < 5; i++) {
+          const fl = document.createElement('div');
+          fl.className = 'vfx-flame';
+          fl.textContent = '🔥';
+          fl.style.left = `${14 + i * 18}%`;
+          fl.style.animationDelay = `${i * 70}ms`;
+          targetEl.appendChild(fl);
+          setTimeout(() => fl.remove(), 900);
+        }
+      } else if (type === 'rally' || type === 'defend') {
+        const aura = document.createElement('div');
+        aura.className = 'vfx-aura';
+        targetEl.appendChild(aura);
+        setTimeout(() => aura.remove(), 760);
+      }
+    }
+
+    // 3. 武將單挑衝撞＋劍氣火花＋飄浮扣血！
+    function playDuelClash(pLoss, eLoss, isUlt = false) {
+      const pCard = document.getElementById('duel-p-card');
+      const eCard = document.getElementById('duel-e-card');
+      const vsEl = document.getElementById('duel-vs-badge');
+
+      [pCard, eCard].forEach(c => {
+        if (!c) return;
+        c.classList.remove('duel-lunge-p', 'duel-lunge-e', 'shake-hit');
+        void c.offsetWidth;
+      });
+      if (pCard) pCard.classList.add('duel-lunge-p');
+      if (eCard) eCard.classList.add('duel-lunge-e');
+
+      if (vsEl) {
+        vsEl.classList.remove('duel-vs-boom');
+        void vsEl.offsetWidth;
+        vsEl.classList.add('duel-vs-boom');
+      }
+
+      if (eLoss > 0 && eCard) {
+        spawnBattleVfx(eCard, isUlt ? 'ultimate' : 'charge', `${isUlt ? '⚡ 必殺 ' : ''}-${eLoss} 體力!`);
+      }
+      if (pLoss > 0 && pCard) {
+        spawnBattleVfx(pCard, 'charge', `-${pLoss} 體力!`);
+      }
+    }
+
+    // 4. 換月與季節轉換古風卷軸橫幅
+    function showTurnBanner(titleText, subText = '') {
+      const el = document.getElementById('turn-banner');
+      if (!el) return;
+      el.innerHTML = `<div class="tb-main">${titleText}</div>${subText ? `<div class="tb-sub">${subText}</div>` : ''}`;
+      el.classList.remove('hidden', 'tb-anim');
+      void el.offsetWidth;
+      el.classList.add('tb-anim');
+      clearTimeout(turnBannerTimer);
+      turnBannerTimer = setTimeout(() => {
+        el.classList.add('hidden');
+        el.classList.remove('tb-anim');
+      }, 1450);
+    }
+
+    // 5. 勝利・登庸・稱帝・比武奪冠慶祝煙火彩紙！
+    function burstCelebration(theme = 'gold') {
+      const layer = document.getElementById('fx-overlay-layer');
+      if (!layer) return;
+      const colors = theme === 'victory'
+        ? ['#ffd54f', '#e53935', '#ff9800', '#fff59d', '#43a047']
+        : ['#ffd54f', '#ffb300', '#e65100', '#fff8e1', '#d81b60'];
+      const count = 24;
+      for (let i = 0; i < count; i++) {
+        const piece = document.createElement('span');
+        piece.className = 'fx-confetti';
+        piece.style.left = `${8 + Math.random() * 84}%`;
+        piece.style.background = colors[i % colors.length];
+        piece.style.setProperty('--drift', `${(Math.random() - 0.5) * 140}px`);
+        piece.style.setProperty('--rot', `${Math.round((Math.random() - 0.5) * 720)}deg`);
+        piece.style.animationDelay = `${Math.random() * 240}ms`;
+        piece.style.animationDuration = `${1100 + Math.random() * 550}ms`;
+        layer.appendChild(piece);
+        setTimeout(() => piece.remove(), 1900);
+      }
+    }
+
+    return {
+      updateSeasonWeather,
+      spawnBattleVfx,
+      playDuelClash,
+      showTurnBanner,
+      burstCelebration
+    };
+  })();
+
   function openModal(title, bodyHtml, footerButtons, opts = {}) {
     const overlay = document.getElementById('modal-overlay');
     const box = document.getElementById('modal-box');
@@ -659,6 +811,7 @@
   function renderAll() {
     if (!state) return;
     renderTopBar();
+    AnimFX.updateSeasonWeather(state.month);
     MapView.render(state, selectedCityId, {
       onCitySelect: (cid) => {
         SoundFX.click();
@@ -926,19 +1079,22 @@
               if (res.ok) doneCount++;
               lastMsg = res.msg;
             });
+            const afterVal = cNow[cfg.statKey];
+            const diff = afterVal - beforeVal;
             if (doneCount > 0) {
               SoundFX.domestic();
               if (doneCount === 1) {
                 showToast(lastMsg, 3800);
               } else {
-                const afterVal = cNow[cfg.statKey];
-                const diff = afterVal - beforeVal;
                 showToast(`✅ 一次派出 ${doneCount} 位武將「${item.title}」！${cNow.name} ${cfg.statLabel} +${diff.toLocaleString()}（目前 ${afterVal.toLocaleString()}）`, 4200);
               }
             } else {
               showToast(lastMsg || '資源不足，無法執行。', 3600);
             }
             renderAll();
+            if (doneCount > 0 && diff > 0) {
+              MapView.playCityEffect(cNow, 'gold', `${cfg.statLabel} +${diff.toLocaleString()}`);
+            }
           },
           item.id,
           { multi: true, city, goldPer: cfg.gold, foodPer: cfg.food }
@@ -1791,6 +1947,11 @@
           }
           showToast(res.msg, 4800);
           renderAll();
+          if (res.success && state.cities[targetId]) {
+            const fxType = schemeType === 'bribe_gate' ? 'spy' : (schemeType === 'fire' || schemeType === 'burn_food') ? 'fire' : 'gold';
+            const fxText = schemeType === 'bribe_gate' ? '內應潛入!' : schemeType === 'burn_food' ? '糧倉起火!' : schemeType === 'fire' ? '火計成功!' : '計謀得逞!';
+            MapView.playCityEffect(state.cities[targetId], fxType, fxText);
+          }
         }
       }
     ]);
@@ -2237,28 +2398,53 @@
     };
     document.getElementById('battle-fx').textContent = fxLabel[cmd] || '';
 
+    const pSideBefore = activeBattle.playerSide === 'attacker' ? activeBattle.attacker : activeBattle.defender;
+    const eSideBefore = activeBattle.playerSide === 'attacker' ? activeBattle.defender : activeBattle.attacker;
+    const prevPTroops = pSideBefore.troops;
+    const prevETroops = eSideBefore.troops;
+    const prevPMorale = pSideBefore.morale;
+
     GameEngine.executeBattleCommand(state, activeBattle, cmd);
     renderBattleUI();
+
+    const pSideAfter = activeBattle.playerSide === 'attacker' ? activeBattle.attacker : activeBattle.defender;
+    const eSideAfter = activeBattle.playerSide === 'attacker' ? activeBattle.defender : activeBattle.attacker;
+    const eLoss = Math.max(0, prevETroops - eSideAfter.troops);
+    const pLoss = Math.max(0, prevPTroops - pSideAfter.troops);
+    const pMoraleGain = Math.max(0, pSideAfter.morale - prevPMorale);
+
+    const rightCard = document.getElementById('battle-right-card');
+    const leftCard = document.getElementById('battle-left-card');
 
     if (cmd === 'ultimate' && activeBattle.lastUltimate) {
       const u = activeBattle.lastUltimate;
       const ub = document.getElementById('ult-banner');
+      const heroObj = pSideAfter.officers[0];
+      const portEl = document.getElementById('ult-banner-portrait');
+      if (portEl && heroObj) portEl.innerHTML = PortraitKit.renderPortraitHtml(heroObj, 'lg');
       document.getElementById('ult-banner-hero').textContent = `${u.heroName}・無雙發動`;
       document.getElementById('ult-banner-name').textContent = `${u.ultName}！`;
       document.getElementById('ult-banner-quote').textContent = `${u.quote}（敵軍重創 -${u.dmg.toLocaleString()} 兵！）`;
       ub.classList.remove('hidden');
-      setTimeout(() => ub.classList.add('hidden'), 1500);
+      setTimeout(() => ub.classList.add('hidden'), 1550);
     }
 
     if (cmd === 'ultimate' || cmd === 'charge' || cmd === 'volley' || cmd === 'fire') {
-      const rightCard = document.getElementById('battle-right-card');
-      const leftCard = document.getElementById('battle-left-card');
+      AnimFX.spawnBattleVfx(rightCard, cmd, eLoss > 0 ? `${cmd === 'ultimate' ? '🐉 ' : ''}-${eLoss.toLocaleString()} 兵!` : '💥 命中!');
+      if (pLoss > 0) {
+        setTimeout(() => AnimFX.spawnBattleVfx(leftCard, 'charge', `-${pLoss.toLocaleString()} 兵`), 140);
+      }
       [rightCard, leftCard].forEach(c => {
         if (!c) return;
         c.classList.remove('shake-hit');
         void c.offsetWidth;
         c.classList.add('shake-hit');
       });
+    } else if (cmd === 'rally' || cmd === 'defend') {
+      AnimFX.spawnBattleVfx(leftCard, cmd, pMoraleGain > 0 ? `士氣 +${pMoraleGain}!` : '🛡️ 鐵壁防禦!', true);
+      if (pLoss > 0) {
+        setTimeout(() => AnimFX.spawnBattleVfx(leftCard, 'charge', `-${pLoss.toLocaleString()} 兵`), 220);
+      }
     }
 
     if (activeBattle.finished) {
@@ -2271,6 +2457,7 @@
 
   function finishBattleFlow() {
     if (!activeBattle) return;
+    const targetCityId = activeBattle.toCityId;
     const result = GameEngine.finalizeBattle(state, activeBattle);
     document.getElementById('battle-overlay').classList.add('hidden');
     const wasWinning = result.playerWon;
@@ -2281,6 +2468,13 @@
     else SoundFX.defeat();
 
     renderAll();
+
+    if (wasWinning) {
+      AnimFX.burstCelebration('victory');
+      if (state.cities[targetCityId]) {
+        MapView.playCityEffect(state.cities[targetCityId], 'capture', '攻克名城！');
+      }
+    }
 
     if (state.status === 'victory' || state.status === 'defeat') {
       openEndingModal();
@@ -2333,16 +2527,23 @@
     if (move === 'ult') SoundFX.ult();
     else SoundFX.clash();
 
+    const prevPHp = activeDuel.pHp;
+    const prevEHp = activeDuel.eHp;
     GameEngine.executeDuelMove(activeDuel, move);
     renderDuelUI();
+    AnimFX.playDuelClash(Math.max(0, prevPHp - activeDuel.pHp), Math.max(0, prevEHp - activeDuel.eHp), move === 'ult');
 
     if (activeDuel.finished) {
       setTimeout(() => {
         const duelResult = activeDuel;
         document.getElementById('duel-overlay').classList.add('hidden');
         activeDuel = null;
-        if (duelResult.winner === 'player') SoundFX.victory();
-        else SoundFX.defeat();
+        if (duelResult.winner === 'player') {
+          SoundFX.victory();
+          AnimFX.burstCelebration('gold');
+        } else {
+          SoundFX.defeat();
+        }
 
         GameEngine.applyDuelOutcome(state, activeBattle, duelResult);
         renderBattleUI();
@@ -2416,6 +2617,7 @@
           onClick: () => {
             const msg = GameEngine.handlePrisoner(state, pid, 'recruit', selectedCityId);
             SoundFX.recruit();
+            if (msg.includes('招降成功')) AnimFX.burstCelebration('gold');
             closeModal();
             showToast(msg, 4500);
             nextPrisoner();
@@ -2426,19 +2628,28 @@
     nextPrisoner();
   }
 
-  // ==================== 結束回合流程（整合在野名將通知・黑市來訪・大牢快報） ====================
+  // ==================== 結束回合流程（整合換月卷軸・在野名將通知・黑市來訪・大牢快報） ====================
   function handleEndTurn() {
     if (!state || state.status !== 'playing') return;
     SoundFX.turn();
     const res = GameEngine.advanceTurn(state);
     renderAll();
 
+    const season = GameEngine.getSeasonInfo(state.month);
+    const eraPrefix = state.imperial ? `${state.imperial.eraName}・` : '';
+    const seasonIcon = season.name === '春' ? '🌸' : season.name === '夏' ? '☀️' : season.name === '秋' ? '🍁' : '❄️';
     const seasonNote = res.isHarvest ? '🌾 豐收之月！' : '';
     const incSign = res.playerFoodInc >= 0 ? `+${res.playerFoodInc}` : `${res.playerFoodInc}`;
+    AnimFX.showTurnBanner(
+      `${seasonIcon} ${eraPrefix}${state.year}年 ${state.month}月・${season.name}`,
+      `${seasonNote ? seasonNote + ' ' : ''}金 +${res.playerGoldInc.toLocaleString()} ｜ 糧 ${incSign}`
+    );
+
     const alertBits = [];
     if (res.merchantArrived) {
       const mc = state.cities[res.merchantArrived.cityId];
       alertBits.push(`🏮 黑市商人來到【${mc ? mc.name : '我城'}】！`);
+      if (mc) MapView.playCityEffect(mc, 'gold', '黑市商隊來訪!');
     }
     if (res.prisonEscapes && res.prisonEscapes.length > 0) {
       alertBits.push(`⛓️ ${res.prisonEscapes.join('、')} 越獄逃走！`);
@@ -2570,7 +2781,7 @@
     document.querySelectorAll('[data-quick-recruit]').forEach(btn => {
       btn.addEventListener('click', () => {
         const res = GameEngine.doRecruit(state, btn.dataset.cityId, btn.dataset.execId, btn.dataset.quickRecruit);
-        if (res.success) SoundFX.recruit();
+        if (res.success) { SoundFX.recruit(); AnimFX.burstCelebration('gold'); }
         else SoundFX.click();
         showToast(res.msg, 4200);
         renderAll();
@@ -2686,7 +2897,7 @@
           let res;
           if (act === 'persuade') {
             res = GameEngine.persuadePrisoner(state, oid, perId, selectedCityId);
-            if (res.success) SoundFX.recruit();
+            if (res.success) { SoundFX.recruit(); AnimFX.burstCelebration('gold'); }
             else SoundFX.click();
           } else if (act === 'ransom') {
             res = GameEngine.ransomPrisoner(state, oid);
@@ -2823,7 +3034,7 @@
         ${renderBout(res.finalMatch, '巔峰總決賽')}
       </div>
     `;
-    if (isChamp) SoundFX.victory();
+    if (isChamp) { SoundFX.victory(); AnimFX.burstCelebration('victory'); }
     openModal('🏟️ 全國比武大會・戰果榜', html, [
       { text: '太精采了！', cls: 'btn-primary', onClick: closeModal }
     ], { wide: true });
