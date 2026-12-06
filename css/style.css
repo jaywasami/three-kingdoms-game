@@ -1364,6 +1364,156 @@ button:disabled {
   font-weight: 700;
 }
 
+/* ==================== 3.0 建築、官職、結義、陣型、絕招與英雄榜樣式 ==================== */
+.bldg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(46, 107, 79, 0.14);
+  color: #1c5739;
+  border: 1px solid rgba(46, 107, 79, 0.4);
+}
+
+.rank-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #99241c, #c97f1d);
+  color: #fff8e6;
+}
+
+.bond-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  background: #fde8ef;
+  color: #a32652;
+  border: 1px solid #e69cb5;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.battle-modal {
+  position: relative;
+}
+
+.cmd-ult:not(:disabled) {
+  background: linear-gradient(135deg, #d93829 0%, #c9881c 100%);
+  border-color: #ffe89e;
+  box-shadow: 0 0 18px rgba(242, 196, 90, 0.65);
+  animation: ultPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ultPulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(242, 196, 90, 0.55); }
+  50% { box-shadow: 0 0 26px rgba(255, 224, 120, 0.95); }
+}
+
+.ult-banner {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: radial-gradient(circle, rgba(168, 32, 22, 0.92) 0%, rgba(22, 12, 8, 0.94) 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  animation: ultFadeIn 0.25s ease;
+}
+
+@keyframes ultFadeIn {
+  from { opacity: 0; transform: scale(1.06); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.ult-banner-hero {
+  font-size: 16px;
+  letter-spacing: 4px;
+  color: #ffd97d;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.ult-banner-name {
+  font-family: var(--font-serif);
+  font-size: 38px;
+  font-weight: 700;
+  color: #fffaf0;
+  text-shadow: 0 0 26px #ffae34, 0 3px 0 #5c120d;
+  letter-spacing: 4px;
+  margin-bottom: 12px;
+}
+
+.ult-banner-quote {
+  font-size: 16px;
+  color: #ffecc4;
+  max-width: 480px;
+  line-height: 1.6;
+}
+
+.rank-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.rank-tab-btn {
+  padding: 8px 6px;
+  border-radius: 6px;
+  background: #e9d9b8;
+  color: var(--ink-secondary);
+  font-weight: 700;
+  font-size: 13px;
+  border: 1.5px solid rgba(138, 111, 77, 0.45);
+}
+
+.rank-tab-btn.active {
+  background: var(--vermilion);
+  color: #fff8eb;
+  border-color: var(--vermilion);
+}
+
+.rank-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #523b26;
+  color: #fff6dc;
+  font-weight: 700;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rank-num.top1 { background: #d4961a; }
+.rank-num.top2 { background: #7f8c96; }
+.rank-num.top3 { background: #a86432; }
+
+.trade-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
 /* 戰場與單挑受擊震動特效 */
 @keyframes hitShake {
   0%, 100% { transform: translateX(0); }
