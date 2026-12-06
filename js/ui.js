@@ -454,8 +454,8 @@
     document.getElementById('panel-city-flag').style.background = owner ? owner.color : '#888';
     document.getElementById('panel-city-name').textContent = `${city.name}（${city.region}）`;
     document.getElementById('panel-city-owner').textContent = isPlayerCity
-      ? `${owner.name}（我方領地・可行動武將 ${readyOffs.length}/${offs.length}）`
-      : `${owner.name}領地${isAlly ? '【同盟國中】' : ''}`;
+      ? `${owner.name}・可行動 ${readyOffs.length}/${offs.length} 位`
+      : `${owner.name}領地${isAlly ? '【同盟】' : ''}`;
     document.getElementById('panel-city-tier').textContent = city.tier;
 
     const govRow = document.getElementById('panel-governor-row');
@@ -467,12 +467,12 @@
       const bonus = GameEngine.calcGovernorBonus(gov);
       document.getElementById('gov-summary').innerHTML = gov
         ? `${PortraitKit.renderPortraitHtml(gov, 'xs')}
-           <div style="min-width:0;line-height:1.3;">
-             <div><strong>太守：${gov.name}</strong> <span class="policy-badge pol-${pol.id}">${pol.icon}${pol.name}</span></div>
-             <div style="font-size:11px;color:#6c5740;">內政 +${bonus.domPct}%｜軍事 +${bonus.milPct}%</div>
+           <div style="min-width:0;line-height:1.25;">
+             <div style="white-space:nowrap;"><strong>太守：${gov.name}</strong> <span class="policy-badge pol-${pol.id}">${pol.icon}${pol.name}</span></div>
+             <div style="font-size:11.5px;color:#6c5740;white-space:nowrap;">內政+${bonus.domPct}% 軍事+${bonus.milPct}%</div>
            </div>`
-        : `<div style="line-height:1.3;">
-             <strong>未任命太守</strong> <span class="policy-badge pol-${pol.id}">${pol.icon}${pol.name}</span>
+        : `<div style="line-height:1.25;white-space:nowrap;">
+             <strong>未任太守</strong> <span class="policy-badge pol-${pol.id}">${pol.icon}${pol.name}</span>
            </div>`;
     }
 
@@ -604,21 +604,50 @@
       openGrainTradeModal(city);
     });
 
+    const domCosts = {
+      farm:     { gold: 120, food: 0,   statKey: 'agri',    statLabel: '農業' },
+      commerce: { gold: 120, food: 0,   statKey: 'comm',    statLabel: '商業' },
+      defense:  { gold: 150, food: 0,   statKey: 'defense', statLabel: '城防' },
+      draft:    { gold: 220, food: 300, statKey: 'troops',  statLabel: '兵力' },
+      train:    { gold: 0,   food: 120, statKey: 'morale',  statLabel: '士氣' }
+    };
+
     container.querySelectorAll('[data-dom]').forEach(btn => {
       btn.addEventListener('click', () => {
         SoundFX.click();
         const item = items.find(x => x.id === btn.dataset.dom);
+        const cfg = domCosts[item.id];
         openOfficerPickerModal(
-          `指派武將執行：${item.title}`,
+          `指派武將執行：${item.title}（可複選）`,
           readyOffs,
           item.sortKey,
-          (oid) => {
-            const res = GameEngine.doDomestic(state, city.id, oid, item.id);
-            if (res.ok) SoundFX.domestic();
-            showToast(res.msg);
+          (pickedIds) => {
+            const ids = Array.isArray(pickedIds) ? pickedIds : [pickedIds];
+            const cNow = state.cities[city.id];
+            const beforeVal = cNow[cfg.statKey];
+            let doneCount = 0;
+            let lastMsg = '';
+            ids.forEach(oid => {
+              const res = GameEngine.doDomestic(state, city.id, oid, item.id);
+              if (res.ok) doneCount++;
+              lastMsg = res.msg;
+            });
+            if (doneCount > 0) {
+              SoundFX.domestic();
+              if (doneCount === 1) {
+                showToast(lastMsg, 3800);
+              } else {
+                const afterVal = cNow[cfg.statKey];
+                const diff = afterVal - beforeVal;
+                showToast(`✅ 一次派出 ${doneCount} 位武將「${item.title}」！${cNow.name} ${cfg.statLabel} +${diff.toLocaleString()}（目前 ${afterVal.toLocaleString()}）`, 4200);
+              }
+            } else {
+              showToast(lastMsg || '資源不足，無法執行。', 3600);
+            }
             renderAll();
           },
-          item.id
+          item.id,
+          { multi: true, city, goldPer: cfg.gold, foodPer: cfg.food }
         );
       });
     });
@@ -971,18 +1000,45 @@
   }
 
   // ==================== 各項互動彈窗 ====================
-  function openOfficerPickerModal(title, officers, sortKey, onPick, domesticType = null) {
+  function openOfficerPickerModal(title, officers, sortKey, onPick, domesticType = null, opts = {}) {
     const sorted = [...officers].sort((a, b) => b[sortKey] - a[sortKey]);
-    let pickedId = sorted[0]?.id;
+    const isMulti = !!opts.multi;
+    const city = opts.city || null;
+    const goldPer = opts.goldPer || 0;
+    const foodPer = opts.foodPer || 0;
+
+    let maxAffordable = sorted.length;
+    if (isMulti && city) {
+      if (goldPer > 0) maxAffordable = Math.min(maxAffordable, Math.floor(city.gold / goldPer));
+      if (foodPer > 0) maxAffordable = Math.min(maxAffordable, Math.floor(city.food / foodPer));
+    }
+
+    const pickedSet = new Set();
+    if (sorted[0] && (!isMulti || maxAffordable > 0)) {
+      pickedSet.add(sorted[0].id);
+    }
+
+    const multiBarHtml = isMulti ? `
+      <div class="multi-pick-bar">
+        <div class="multi-pick-summary" id="mp-summary"></div>
+        <div class="multi-pick-btns">
+          <button type="button" class="mp-btn mp-btn-accent" id="mp-pick-max" ${maxAffordable <= 0 ? 'disabled' : ''}>⚡ 全選可派（${maxAffordable}位）</button>
+          ${sorted.length >= 3 ? `<button type="button" class="mp-btn" id="mp-pick-3" ${maxAffordable < 3 ? 'disabled' : ''}>選前 3 位</button>` : ''}
+          <button type="button" class="mp-btn" id="mp-clear">全部取消</button>
+        </div>
+      </div>
+    ` : `<p style="margin-bottom:10px;color:#5a4632;">已自動將最適合此任務的武將排在最前面，請點選一位執行：</p>`;
 
     const html = `
-      <p style="margin-bottom:10px;color:#5a4632;">已自動將最適合此任務的武將排在最前面，請點選一位執行：</p>
+      ${multiBarHtml}
       <div class="selectable-list">
-        ${sorted.map((o, idx) => {
+        ${sorted.map((o) => {
           const sk = GameData.SKILLS[o.skill];
           const preview = domesticType ? GameEngine.calcDomesticPreview(o, domesticType) : '';
+          const isChecked = pickedSet.has(o.id);
           return `
-            <div class="selectable-item ${idx === 0 ? 'selected' : ''}" data-oid="${o.id}">
+            <div class="selectable-item ${isChecked ? 'selected' : ''}" data-oid="${o.id}">
+              ${isMulti ? `<span class="mp-check">${isChecked ? '✓' : ''}</span>` : ''}
               ${PortraitKit.renderPortraitHtml(o, 'sm')}
               <div class="officer-info">
                 <div class="officer-name-line">
@@ -1005,20 +1061,104 @@
       {
         text: '確認指派',
         cls: 'btn-primary',
+        id: 'btn-picker-confirm',
         onClick: () => {
+          const list = sorted.filter(o => pickedSet.has(o.id)).map(o => o.id);
+          if (list.length === 0) return;
           closeModal();
-          if (pickedId) onPick(pickedId);
+          onPick(isMulti ? list : list[0]);
         }
       }
     ]);
 
+    const confirmBtn = document.getElementById('btn-picker-confirm');
+
+    function syncPickerUI() {
+      document.querySelectorAll('#modal-body .selectable-item').forEach(el => {
+        const on = pickedSet.has(el.dataset.oid);
+        el.classList.toggle('selected', on);
+        const chk = el.querySelector('.mp-check');
+        if (chk) chk.textContent = on ? '✓' : '';
+      });
+
+      if (!isMulti) {
+        if (confirmBtn) confirmBtn.disabled = pickedSet.size === 0;
+        return;
+      }
+
+      const cnt = pickedSet.size;
+      const totalGold = cnt * goldPer;
+      const totalFood = cnt * foodPer;
+      const costParts = [];
+      if (totalGold > 0) costParts.push(`💰 ${totalGold.toLocaleString()} 金`);
+      if (totalFood > 0) costParts.push(`🌾 ${totalFood.toLocaleString()} 糧`);
+      const costText = costParts.length > 0 ? costParts.join('、') : '免費';
+
+      const overBudget = city && ((totalGold > city.gold) || (totalFood > city.food));
+      const sumEl = document.getElementById('mp-summary');
+      if (sumEl) {
+        if (maxAffordable <= 0) {
+          sumEl.innerHTML = `<span style="color:#a82820;font-weight:800;">⚠️ 城裡資源不夠，無法執行（現有 💰${city.gold.toLocaleString()} 金 ｜ 🌾${city.food.toLocaleString()} 糧）</span>`;
+        } else if (overBudget) {
+          sumEl.innerHTML = `<span style="color:#a82820;font-weight:800;">⚠️ 已選 ${cnt} 位（需 ${costText}），超過城內資源！最多可選 ${maxAffordable} 位</span>`;
+        } else {
+          sumEl.innerHTML = `已選 <strong>${cnt}</strong> 位（可複選，點頭像即可勾選）｜總花費：<strong>${costText}</strong>`;
+        }
+      }
+
+      if (confirmBtn) {
+        confirmBtn.disabled = cnt === 0 || overBudget;
+        if (cnt === 0) confirmBtn.textContent = '請至少勾選 1 位';
+        else if (overBudget) confirmBtn.textContent = `資源不夠（最多 ${maxAffordable} 位）`;
+        else confirmBtn.textContent = `確認派 ${cnt} 位（${costText}）`;
+      }
+    }
+
     document.querySelectorAll('#modal-body .selectable-item').forEach(item => {
       item.addEventListener('click', () => {
-        document.querySelectorAll('#modal-body .selectable-item').forEach(x => x.classList.remove('selected'));
-        item.classList.add('selected');
-        pickedId = item.dataset.oid;
+        SoundFX.click();
+        const oid = item.dataset.oid;
+        if (isMulti) {
+          if (pickedSet.has(oid)) pickedSet.delete(oid);
+          else pickedSet.add(oid);
+        } else {
+          pickedSet.clear();
+          pickedSet.add(oid);
+        }
+        syncPickerUI();
       });
     });
+
+    if (isMulti) {
+      const btnMax = document.getElementById('mp-pick-max');
+      if (btnMax) {
+        btnMax.addEventListener('click', () => {
+          SoundFX.click();
+          pickedSet.clear();
+          sorted.slice(0, maxAffordable).forEach(o => pickedSet.add(o.id));
+          syncPickerUI();
+        });
+      }
+      const btn3 = document.getElementById('mp-pick-3');
+      if (btn3) {
+        btn3.addEventListener('click', () => {
+          SoundFX.click();
+          pickedSet.clear();
+          sorted.slice(0, Math.min(3, maxAffordable)).forEach(o => pickedSet.add(o.id));
+          syncPickerUI();
+        });
+      }
+      const btnClear = document.getElementById('mp-clear');
+      if (btnClear) {
+        btnClear.addEventListener('click', () => {
+          SoundFX.click();
+          pickedSet.clear();
+          syncPickerUI();
+        });
+      }
+    }
+
+    syncPickerUI();
   }
 
   function openRecruitModal(city, readyOffs) {
@@ -1200,12 +1340,13 @@
       </div>
       <div class="form-group">
         <label>三、勾選隨行調動的武將（可多選）</label>
-        <div class="selectable-list" style="max-height:150px;">
+        <div class="selectable-list" style="max-height:190px;">
           ${readyOffs.length === 0 ? '<div class="info-notice">本城目前無待命武將可調動（仍可輸送兵糧）</div>' : readyOffs.map(o => `
             <label class="selectable-item">
               <input type="checkbox" class="tr-off-chk" value="${o.id}" />
+              ${PortraitKit.renderPortraitHtml(o, 'xs')}
               <strong>${o.name}</strong>
-              <span style="font-size:12px;color:#5a4632;">統${o.lea} 武${o.war} 智${o.int} 政${o.pol}</span>
+              <span style="font-size:13px;color:#5a4632;">統${o.lea} 武${o.war} 智${o.int} 政${o.pol}</span>
             </label>
           `).join('')}
         </div>

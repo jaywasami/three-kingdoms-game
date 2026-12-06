@@ -6,9 +6,15 @@
 
 window.PortraitKit = (function () {
   const PAINTED_IDS = new Set([
-    'caocao', 'liubei', 'guanyu', 'zhangfei', 'zhugeliang', 'zhaoyun',
-    'zhouyu', 'lubu', 'diaochan', 'sunquan', 'sunce', 'simayi',
-    'zhangliao', 'xiahoudun', 'sunshangxiang'
+    'caocao', 'xiahoudun', 'xiahouyuan', 'zhangliao', 'xuchu', 'dianwei', 'guojia', 'xunyu', 'simayi', 'jiaxu',
+    'xuhuang', 'zhanghe', 'pangde', 'caoren', 'chengyu', 'yujin', 'liubei', 'guanyu', 'zhangfei', 'zhugeliang',
+    'zhaoyun', 'huangzhong', 'machao', 'weiyan', 'pangtong', 'fazheng', 'jiangwei', 'xushu', 'huangyueying', 'guanping',
+    'sunce', 'sunquan', 'zhouyu', 'taishici', 'ganning', 'lumeng', 'luxun', 'huanggai', 'chengpu', 'lusu',
+    'zhangzhao', 'sunshangxiang', 'zhoutai', 'lingtong', 'daqiao', 'xiaoqiao', 'lubu', 'diaochan', 'chengong', 'gaoshun',
+    'yuanshao', 'yanliang', 'wenchou', 'tianfeng', 'jushou', 'liubiao', 'wenpin', 'huangzu', 'caimao', 'liuzhang',
+    'zhangren', 'yanyan', 'mateng', 'hansui', 'madai', 'huatuo', 'caopi', 'caozhi', 'dengai', 'zhonghui',
+    'zhenji', 'yuejin', 'lidian', 'guanxing', 'zhangbao', 'guanyinping', 'maliang', 'jiangwan', 'bulianshi', 'xusheng',
+    'dingfeng', 'handang', 'gongsunzan', 'zhangjiao', 'dongzhuo', 'huaxiong', 'yuanshu', 'menghuo', 'zhurong', 'zuoci'
   ]);
 
   const LADY_IDS = new Set(['diaochan', 'daqiao', 'xiaoqiao', 'sunshangxiang', 'huangyueying', 'zhenji', 'guanyinping', 'bulianshi', 'zhurong']);
@@ -254,10 +260,14 @@ window.PortraitKit = (function () {
   }
 
   function getPortraitSrc(officer) {
-    if (officer && PAINTED_IDS.has(officer.id)) {
+    if (!officer) return 'assets/portraits/custom_default.jpg';
+    if (PAINTED_IDS.has(officer.id)) {
       return `assets/portraits/${officer.id}.jpg`;
     }
-    return buildSvgDataUrl(officer);
+    if (officer.id === 'custom_aide1') return 'assets/portraits/yuejin.jpg';
+    if (officer.id === 'custom_aide2') return 'assets/portraits/caozhi.jpg';
+    if (officer.int >= 82 && officer.war < 70) return 'assets/portraits/guojia.jpg';
+    return 'assets/portraits/custom_default.jpg';
   }
 
   function renderPortraitHtml(officer, sizeClass = 'sm', extraClass = '') {

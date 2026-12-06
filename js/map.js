@@ -127,85 +127,151 @@ window.MapView = (function () {
     window.addEventListener('mouseup', () => { if (dragging) onEnd(); });
   }
 
-  // 繪製 3D 等角立體古風城郭建築（帶石磚城牆陰影、角樓、銅釘拱門、樓閣暖燈火與飛簷金脊）
-  function drawFortressIcon(parent, tier, color, isPlayer, isSelected) {
+  // 繪製強化版 3D 立體古風城郭建築（護城河、石拱橋、城牆垛口、角樓、三層飛簷金脊、烽火台與飄揚大帥旗）
+  function drawFortressIcon(parent, tier, color, isPlayer, isSelected, buildingCount = 0) {
     const fg = el('g', { filter: 'url(#cityShadow)' }, parent);
 
-    // 選中發光底座／我方金環底座
+    // 選中雙層發光光環／我方金暈底座
     if (isSelected) {
-      el('ellipse', { cx: 0, cy: 11, rx: 35, ry: 12.5, fill: 'rgba(218, 56, 36, 0.32)', stroke: '#ffd659', 'stroke-width': 2.2, 'stroke-dasharray': '5 3' }, fg);
+      el('ellipse', { cx: 0, cy: 11, rx: 41, ry: 15, fill: 'rgba(218, 56, 36, 0.28)', stroke: '#ffd966', 'stroke-width': 2.4, 'stroke-dasharray': '6 3' }, fg);
+      el('ellipse', { cx: 0, cy: 11, rx: 33, ry: 11.5, fill: 'none', stroke: '#fff3c4', 'stroke-width': 1.2, opacity: 0.9 }, fg);
     } else if (isPlayer) {
-      el('ellipse', { cx: 0, cy: 11, rx: 30, ry: 10, fill: 'rgba(232, 188, 84, 0.34)' }, fg);
+      el('ellipse', { cx: 0, cy: 11, rx: 35, ry: 12.5, fill: 'rgba(232, 188, 84, 0.34)', stroke: 'rgba(255, 224, 130, 0.65)', 'stroke-width': 1.1 }, fg);
     }
 
-    const stoneL = '#9e8f75';   // 向光石磚面
-    const stoneR = '#6e604b';   // 背光石磚面
-    const stoneTop = '#bfb195'; // 城頭走道
-    const ink = '#24180d';
-    const eaveDark = '#2d333b'; // 黛青古瓦
+    const stoneL = '#aba088';   // 向光青石磚
+    const stoneR = '#6d614e';   // 背光石磚
+    const stoneTop = '#cdc0a6'; // 城頭石道
+    const ink = '#21160b';
+    const eaveDark = '#29323d'; // 黛青琉璃瓦
+    const gold = '#f2c864';
 
     if (tier === '大城') {
-      // 護城河底座陰影
-      el('polygon', { points: '0,16 -30,6 0,-4 30,6', fill: 'rgba(35, 58, 72, 0.35)' }, fg);
-      // 3D 立體城基（左向光面＋右背光面）
-      el('polygon', { points: '-26,5 0,14 0,0 -26,-8', fill: stoneL, stroke: ink, 'stroke-width': 1.2 }, fg);
-      el('polygon', { points: '0,14 26,5 26,-8 0,0', fill: stoneR, stroke: ink, 'stroke-width': 1.2 }, fg);
-      // 石磚紋理細線
-      el('line', { x1: -25, y1: -1, x2: 0, y2: 7, stroke: '#7a6c55', 'stroke-width': 0.8 }, fg);
-      el('line', { x1: 0, y1: 7, x2: 25, y2: -1, stroke: '#524635', 'stroke-width': 0.8 }, fg);
-      // 城頂平台
-      el('polygon', { points: '0,0 -26,-8 0,-16 26,-8', fill: stoneTop, stroke: ink, 'stroke-width': 1 }, fg);
-      // 前方拱形城門（朱紅銅釘大門）
-      el('path', { d: 'M -6,12 L -6,5 Q -3,2 0,4 L 0,14 Z', fill: '#5c1812', stroke: '#d6a54b', 'stroke-width': 0.9 }, fg);
-      // 左右兩座立體角樓
-      el('rect', { x: -24, y: -16, width: 7, height: 8, fill: '#b5a589', stroke: ink, 'stroke-width': 0.9 }, fg);
-      el('polygon', { points: '-27,-15 -20.5,-21 -14,-15', fill: color, stroke: '#ffe49c', 'stroke-width': 0.9 }, fg);
-      el('rect', { x: 17, y: -16, width: 7, height: 8, fill: '#87785e', stroke: ink, 'stroke-width': 0.9 }, fg);
-      el('polygon', { points: '14,-15 20.5,-21 27,-15', fill: color, stroke: '#ffe49c', 'stroke-width': 0.9 }, fg);
-      // 中央主殿樓身＋朱紅門柱＋暖黃燈火
-      el('rect', { x: -12, y: -20, width: 24, height: 11, fill: '#8a231b', stroke: ink, 'stroke-width': 1.1 }, fg);
-      el('rect', { x: -8, y: -17, width: 4, height: 5, fill: '#ffdc7d' }, fg);
-      el('rect', { x: -2, y: -17, width: 4, height: 5, fill: '#ffdc7d' }, fg);
-      el('rect', { x: 4, y: -17, width: 4, height: 5, fill: '#ffdc7d' }, fg);
-      // 第一層黛青重簷（勢力色鑲邊）
-      el('path', { d: 'M -20,-18 Q -10,-22 -8,-25 L 8,-25 Q 10,-22 20,-18 L 15,-16 L -15,-16 Z', fill: eaveDark, stroke: '#f0c665', 'stroke-width': 1.1 }, fg);
-      // 上層皇殿＋頂層勢力色大屋頂＋金寶頂
-      el('rect', { x: -8, y: -31, width: 16, height: 7, fill: '#a32b22', stroke: ink, 'stroke-width': 0.9 }, fg);
-      el('rect', { x: -3, y: -29, width: 6, height: 3.5, fill: '#ffe48f' }, fg);
-      el('path', { d: 'M -16,-29 Q -7,-35 0,-40 Q 7,-35 16,-29 L 11,-27 L -11,-27 Z', fill: color, stroke: '#ffe79e', 'stroke-width': 1.3 }, fg);
-      el('circle', { cx: 0, cy: -41, r: 2.6, fill: '#ffd966', stroke: ink, 'stroke-width': 0.8 }, fg);
+      // 護城河碧水＋水波反光
+      el('polygon', { points: '0,19 -36,7 0,-6 36,7', fill: '#3f6d82', stroke: '#8fc1d4', 'stroke-width': 1, opacity: 0.78 }, fg);
+      el('path', { d: 'M -24,9 Q -14,13 -4,15 M 6,15 Q 16,12 24,9', fill: 'none', stroke: '#b8e0ec', 'stroke-width': 0.9, opacity: 0.7 }, fg);
+      // 3D 雄偉石基（雙面磚牆＋石紋）
+      el('polygon', { points: '-30,5 0,15 0,-1 -30,-10', fill: stoneL, stroke: ink, 'stroke-width': 1.2 }, fg);
+      el('polygon', { points: '0,15 30,5 30,-10 0,-1', fill: stoneR, stroke: ink, 'stroke-width': 1.2 }, fg);
+      el('line', { x1: -29, y1: -3, x2: 0, y2: 6, stroke: '#7b6f59', 'stroke-width': 0.9 }, fg);
+      el('line', { x1: -29, y1: 1, x2: 0, y2: 10.5, stroke: '#847861', 'stroke-width': 0.7 }, fg);
+      el('line', { x1: 0, y1: 6, x2: 29, y2: -3, stroke: '#4d4334', 'stroke-width': 0.9 }, fg);
+      el('line', { x1: 0, y1: 10.5, x2: 29, y2: 1, stroke: '#554a39', 'stroke-width': 0.7 }, fg);
+      // 城頂石平台
+      el('polygon', { points: '0,-1 -30,-10 0,-19 30,-10', fill: stoneTop, stroke: ink, 'stroke-width': 1 }, fg);
+      // 城頭齒狀垛口（左排＋右排）
+      for (let i = 0; i < 4; i++) {
+        const lx = -27 + i * 6.5;
+        const ly = -12 + i * 2;
+        el('rect', { x: lx, y: ly, width: 3.6, height: 3.2, fill: '#dfd3bc', stroke: ink, 'stroke-width': 0.6 }, fg);
+        const rx = 23.4 - i * 6.5;
+        const ry = -12 + i * 2;
+        el('rect', { x: rx, y: ry, width: 3.6, height: 3.2, fill: '#8e816b', stroke: ink, 'stroke-width': 0.6 }, fg);
+      }
+      // 石拱橋＋朱紅銅釘皇城大門
+      el('polygon', { points: '-8,18 -2,14 4,16 -2,20', fill: '#cbbba0', stroke: ink, 'stroke-width': 0.7 }, fg);
+      el('path', { d: 'M -7,13 L -7,5 Q -3.5,1.5 0,4.5 L 0,15 Z', fill: '#6b1912', stroke: gold, 'stroke-width': 1.1 }, fg);
+      el('circle', { cx: -4.5, cy: 8.5, r: 0.7, fill: gold }, fg);
+      el('circle', { cx: -2, cy: 9.2, r: 0.7, fill: gold }, fg);
+
+      // 左右雙層角樓（帶飛簷與燈火）
+      el('rect', { x: -29, y: -19, width: 9, height: 10, fill: '#962920', stroke: ink, 'stroke-width': 0.9 }, fg);
+      el('rect', { x: -26, y: -16, width: 3, height: 3.5, fill: '#ffe182' }, fg);
+      el('path', { d: 'M -33,-18 Q -24.5,-24 -24.5,-26 Q -24.5,-24 -16,-18 L -19,-16.5 L -30,-16.5 Z', fill: color, stroke: '#ffe79e', 'stroke-width': 1 }, fg);
+
+      el('rect', { x: 20, y: -19, width: 9, height: 10, fill: '#752019', stroke: ink, 'stroke-width': 0.9 }, fg);
+      el('rect', { x: 23, y: -16, width: 3, height: 3.5, fill: '#ffe182' }, fg);
+      el('path', { d: 'M 16,-18 Q 24.5,-24 24.5,-26 Q 24.5,-24 33,-18 L 30,-16.5 L 19,-16.5 Z', fill: color, stroke: '#ffe79e', 'stroke-width': 1 }, fg);
+
+      // 中央主殿下層朱紅殿身＋三扇暖金大窗＋迴廊金欄
+      el('rect', { x: -15, y: -23, width: 30, height: 13, fill: '#92231b', stroke: ink, 'stroke-width': 1.1 }, fg);
+      el('rect', { x: -11, y: -20, width: 5, height: 6, rx: 0.8, fill: '#ffe07d', stroke: '#692014', 'stroke-width': 0.6 }, fg);
+      el('rect', { x: -2.5, y: -20, width: 5, height: 6, rx: 0.8, fill: '#ffea99', stroke: '#692014', 'stroke-width': 0.6 }, fg);
+      el('rect', { x: 6, y: -20, width: 5, height: 6, rx: 0.8, fill: '#ffe07d', stroke: '#692014', 'stroke-width': 0.6 }, fg);
+      el('line', { x1: -15, y1: -11.5, x2: 15, y2: -11.5, stroke: gold, 'stroke-width': 1.2 }, fg);
+
+      // 第一層黛青重簷（翹角飛簷＋金脊）
+      el('path', { d: 'M -24,-21 Q -13,-24 -10,-28 L 10,-28 Q 13,-24 24,-21 L 19,-19 L -19,-19 Z', fill: eaveDark, stroke: gold, 'stroke-width': 1.2 }, fg);
+      // 第二層皇殿＋窗光
+      el('rect', { x: -10, y: -35, width: 20, height: 8, fill: '#ab2b21', stroke: ink, 'stroke-width': 1 }, fg);
+      el('rect', { x: -6.5, y: -33, width: 4, height: 4, fill: '#ffe794' }, fg);
+      el('rect', { x: 2.5, y: -33, width: 4, height: 4, fill: '#ffe794' }, fg);
+      // 頂層勢力色大廡殿頂＋翹角飛簷＋金鴟吻寶頂
+      el('path', { d: 'M -20,-33 Q -9,-40 0,-46 Q 9,-40 20,-33 L 14,-31 L -14,-31 Z', fill: color, stroke: '#ffebaa', 'stroke-width': 1.4 }, fg);
+      el('line', { x1: -7, y1: -41, x2: 7, y2: -41, stroke: '#ffe799', 'stroke-width': 1.6 }, fg);
+      el('circle', { cx: 0, cy: -47.5, r: 3, fill: '#ffdf6b', stroke: ink, 'stroke-width': 0.9 }, fg);
     } else if (tier === '中城') {
-      // 3D 立體郡城（雙面磚牆＋朱門＋雙層箭樓）
-      el('polygon', { points: '-22,5 0,13 0,0 -22,-7', fill: stoneL, stroke: ink, 'stroke-width': 1.1 }, fg);
-      el('polygon', { points: '0,13 22,5 22,-7 0,0', fill: stoneR, stroke: ink, 'stroke-width': 1.1 }, fg);
-      el('polygon', { points: '0,0 -22,-7 0,-14 22,-7', fill: stoneTop, stroke: ink, 'stroke-width': 0.9 }, fg);
-      el('path', { d: 'M -5,11 L -5,5 Q -2.5,2.5 0,4.5 L 0,13 Z', fill: '#5c1812', stroke: '#d6a54b', 'stroke-width': 0.8 }, fg);
-      // 主城箭樓＋燈火
-      el('rect', { x: -10, y: -19, width: 20, height: 11, fill: '#7d261e', stroke: ink, 'stroke-width': 1 }, fg);
-      el('rect', { x: -6, y: -16, width: 3.5, height: 4.5, fill: '#ffdc7d' }, fg);
-      el('rect', { x: 2.5, y: -16, width: 3.5, height: 4.5, fill: '#ffdc7d' }, fg);
-      // 飛簷屋頂
-      el('path', { d: 'M -18,-17 Q -8,-24 0,-31 Q 8,-24 18,-17 L 13,-15 L -13,-15 Z', fill: color, stroke: '#ffe79e', 'stroke-width': 1.2 }, fg);
-      el('circle', { cx: 0, cy: -32, r: 2.1, fill: '#ffd966' }, fg);
+      // 淡青護城水溝
+      el('polygon', { points: '0,17 -29,7 0,-4 29,7', fill: '#476f80', opacity: 0.58 }, fg);
+      // 3D 立體郡城磚牆＋石紋
+      el('polygon', { points: '-25,5 0,14 0,0 -25,-8', fill: stoneL, stroke: ink, 'stroke-width': 1.1 }, fg);
+      el('polygon', { points: '0,14 25,5 25,-8 0,0', fill: stoneR, stroke: ink, 'stroke-width': 1.1 }, fg);
+      el('line', { x1: -24, y1: -1.5, x2: 0, y2: 7, stroke: '#7b6f59', 'stroke-width': 0.8 }, fg);
+      el('line', { x1: 0, y1: 7, x2: 24, y2: -1.5, stroke: '#4d4334', 'stroke-width': 0.8 }, fg);
+      el('polygon', { points: '0,0 -25,-8 0,-16 25,-8', fill: stoneTop, stroke: ink, 'stroke-width': 1 }, fg);
+      // 城頭垛口
+      for (let i = 0; i < 3; i++) {
+        el('rect', { x: -22 + i * 7, y: -10 + i * 2.2, width: 3.5, height: 3, fill: '#dfd3bc', stroke: ink, 'stroke-width': 0.55 }, fg);
+        el('rect', { x: 18.5 - i * 7, y: -10 + i * 2.2, width: 3.5, height: 3, fill: '#8e816b', stroke: ink, 'stroke-width': 0.55 }, fg);
+      }
+      // 朱紅拱門
+      el('path', { d: 'M -6,12 L -6,5 Q -3,2 0,4.5 L 0,14 Z', fill: '#631912', stroke: gold, 'stroke-width': 0.9 }, fg);
+      // 兩側耳樓
+      el('rect', { x: -22, y: -15, width: 6, height: 7, fill: '#99896f', stroke: ink, 'stroke-width': 0.8 }, fg);
+      el('polygon', { points: '-25,-14 -19,-19 -13,-14', fill: eaveDark, stroke: gold, 'stroke-width': 0.8 }, fg);
+      el('rect', { x: 16, y: -15, width: 6, height: 7, fill: '#756750', stroke: ink, 'stroke-width': 0.8 }, fg);
+      el('polygon', { points: '13,-14 19,-19 25,-14', fill: eaveDark, stroke: gold, 'stroke-width': 0.8 }, fg);
+      // 雙層箭樓主身＋暖黃燈火
+      el('rect', { x: -12, y: -21, width: 24, height: 12, fill: '#85251c', stroke: ink, 'stroke-width': 1 }, fg);
+      el('rect', { x: -8, y: -18, width: 4.5, height: 5, fill: '#ffe182' }, fg);
+      el('rect', { x: 3.5, y: -18, width: 4.5, height: 5, fill: '#ffe182' }, fg);
+      // 下簷＋上層飛簷主頂
+      el('path', { d: 'M -18,-19 Q -9,-22 -7,-25 L 7,-25 Q 9,-22 18,-19 L 14,-17.5 L -14,-17.5 Z', fill: eaveDark, stroke: gold, 'stroke-width': 1 }, fg);
+      el('rect', { x: -7, y: -30, width: 14, height: 6, fill: '#9c2c22', stroke: ink, 'stroke-width': 0.9 }, fg);
+      el('path', { d: 'M -19,-28 Q -8,-35 0,-40 Q 8,-35 19,-28 L 13,-26.5 L -13,-26.5 Z', fill: color, stroke: '#ffebaa', 'stroke-width': 1.3 }, fg);
+      el('circle', { cx: 0, cy: -41.2, r: 2.4, fill: '#ffdf6b', stroke: ink, 'stroke-width': 0.8 }, fg);
     } else {
-      // 3D 邊塞關隘石堡＋烽火台
-      el('polygon', { points: '-18,5 0,12 0,1 -18,-5', fill: stoneL, stroke: ink, 'stroke-width': 1.1 }, fg);
-      el('polygon', { points: '0,12 18,5 18,-5 0,1', fill: stoneR, stroke: ink, 'stroke-width': 1.1 }, fg);
-      el('polygon', { points: '0,1 -18,-5 0,-11 18,-5', fill: stoneTop, stroke: ink, 'stroke-width': 0.9 }, fg);
-      el('rect', { x: -8, y: -15, width: 16, height: 10, fill: '#6e5840', stroke: ink, 'stroke-width': 1 }, fg);
-      el('rect', { x: -3, y: -12, width: 6, height: 4, fill: '#ffcf66' }, fg);
-      el('path', { d: 'M -14,-14 Q -6,-20 0,-25 Q 6,-20 14,-14 L 10,-12 L -10,-12 Z', fill: color, stroke: '#ffe79e', 'stroke-width': 1.1 }, fg);
+      // 3D 雄關石堡＋垛口＋望樓＋燃燒烽火台
+      el('polygon', { points: '-21,5 0,13 0,1 -21,-6', fill: stoneL, stroke: ink, 'stroke-width': 1.1 }, fg);
+      el('polygon', { points: '0,13 21,5 21,-6 0,1', fill: stoneR, stroke: ink, 'stroke-width': 1.1 }, fg);
+      el('polygon', { points: '0,1 -21,-6 0,-13 21,-6', fill: stoneTop, stroke: ink, 'stroke-width': 0.9 }, fg);
+      // 城牆垛口
+      for (let i = 0; i < 3; i++) {
+        el('rect', { x: -18 + i * 5.8, y: -8 + i * 2, width: 3.2, height: 2.8, fill: '#dfd3bc', stroke: ink, 'stroke-width': 0.5 }, fg);
+      }
+      // 鐵門
+      el('path', { d: 'M -4.5,11 L -4.5,5.5 Q -2.2,3.5 0,5.2 L 0,13 Z', fill: '#452414', stroke: gold, 'stroke-width': 0.8 }, fg);
+      // 左側燃燒烽火台
+      el('rect', { x: -19, y: -15, width: 5, height: 7, fill: '#7d6c55', stroke: ink, 'stroke-width': 0.8 }, fg);
+      el('path', { d: 'M -19,-15 Q -16.5,-23 -14,-15 Z', fill: '#ff7b24' }, fg);
+      el('path', { d: 'M -18,-15 Q -16.5,-20 -15,-15 Z', fill: '#ffe46b' }, fg);
+      // 關城主望樓＋勢力色屋簷
+      el('rect', { x: -9.5, y: -18, width: 19, height: 11, fill: '#755c42', stroke: ink, 'stroke-width': 1 }, fg);
+      el('rect', { x: -4.5, y: -15, width: 9, height: 4.5, fill: '#ffd86b' }, fg);
+      el('path', { d: 'M -16,-17 Q -7,-24 0,-29 Q 7,-24 16,-17 L 11,-15 L -11,-15 Z', fill: color, stroke: '#ffebaa', 'stroke-width': 1.2 }, fg);
+      el('circle', { cx: 0, cy: -30.2, r: 2, fill: '#ffdf6b', stroke: ink, 'stroke-width': 0.7 }, fg);
     }
 
-    // 城樓旁飄揚的大帥旗（清晰顯示勢力色＋姓氏單字！）
-    const flagX = tier === '大城' ? 21 : 17;
-    const flagTopY = tier === '大城' ? -42 : -34;
-    el('line', { x1: flagX, y1: 4, x2: flagX, y2: flagTopY, stroke: '#2c1b0e', 'stroke-width': 2.2 }, fg);
+    // 若城池已興建特色設施，在屋簷上方點綴金色星徽（繁榮城郭感！）
+    if (buildingCount > 0) {
+      const starY = tier === '大城' ? -52 : tier === '中城' ? -46 : -35;
+      const shown = Math.min(3, buildingCount);
+      for (let i = 0; i < shown; i++) {
+        const sx = (i - (shown - 1) / 2) * 8;
+        el('circle', { cx: sx, cy: starY, r: 2.3, fill: '#ffe26a', stroke: '#6e3d05', 'stroke-width': 0.8 }, fg);
+      }
+    }
+
+    // 城樓旁飄揚的大帥旗（更大、更鮮明、帶金穗邊）
+    const flagX = tier === '大城' ? 25 : tier === '中城' ? 21 : 18;
+    const flagTopY = tier === '大城' ? -48 : tier === '中城' ? -41 : -34;
+    el('line', { x1: flagX, y1: 5, x2: flagX, y2: flagTopY, stroke: '#2c1b0e', 'stroke-width': 2.4 }, fg);
+    el('circle', { cx: flagX, cy: flagTopY - 1, r: 2.2, fill: '#ffd966', stroke: ink, 'stroke-width': 0.7 }, fg);
     el('path', {
-      d: `M ${flagX},${flagTopY} L ${flagX + 20},${flagTopY + 2} L ${flagX + 16},${flagTopY + 10} L ${flagX + 20},${flagTopY + 18} L ${flagX},${flagTopY + 16} Z`,
-      fill: color, stroke: '#fff3cf', 'stroke-width': 1.2
+      d: `M ${flagX},${flagTopY} Q ${flagX + 11},${flagTopY - 1.5} ${flagX + 23},${flagTopY + 2} L ${flagX + 18.5},${flagTopY + 10.5} L ${flagX + 23},${flagTopY + 19} Q ${flagX + 11},${flagTopY + 16.5} ${flagX},${flagTopY + 17.5} Z`,
+      fill: color, stroke: '#fff2c2', 'stroke-width': 1.4
     }, fg);
-    return { flagX: flagX + 8.5, flagY: flagTopY + 12.5 };
+    return { flagX: flagX + 9.5, flagY: flagTopY + 13.2 };
   }
 
   function render(state, selectedCityId, callbacks) {
@@ -385,13 +451,14 @@ window.MapView = (function () {
       el('rect', { x: -46, y: -38, width: 92, height: 84, fill: 'transparent' }, g);
 
       // 古風飛簷城樓＋帥旗
-      const flagPos = drawFortressIcon(g, city.tier, color, isPlayer, isSelected);
+      const bCount = Array.isArray(city.buildings) ? city.buildings.length : 0;
+      const flagPos = drawFortressIcon(g, city.tier, color, isPlayer, isSelected, bCount);
       const leaderChar = faction ? faction.name.slice(0, 1) : '空';
       const flagText = el('text', {
         x: flagPos.flagX, y: flagPos.flagY,
         'text-anchor': 'middle',
         fill: '#ffffff',
-        'font-size': 11.5,
+        'font-size': 12.5,
         'font-family': '"Noto Serif TC", "DFKai-SB", serif',
         'font-weight': 700,
         'pointer-events': 'none'
@@ -403,32 +470,40 @@ window.MapView = (function () {
         const pol = city.policy || 'balanced';
         const pColor = pol === 'domestic' ? '#2a7d4f' : pol === 'military' ? '#c94a1f' : '#2b6f8f';
         const pChar = pol === 'domestic' ? '農' : pol === 'military' ? '軍' : '衡';
-        el('circle', { cx: -22, cy: -22, r: 9.5, fill: pColor, stroke: '#fff', 'stroke-width': 1.6 }, g);
-        const dt = el('text', { x: -22, y: -17.5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 11, 'font-weight': 700 }, g);
+        el('circle', { cx: -26, cy: -26, r: 9.5, fill: pColor, stroke: '#fff3cf', 'stroke-width': 1.6 }, g);
+        const dt = el('text', { x: -26, y: -21.5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 11, 'font-weight': 700 }, g);
         dt.textContent = pChar;
       }
 
-      // 高對比雙行清晰城名牌匾（深墨底＋純白城名＋亮金兵力，完全不使用模糊描邊！）
-      const plaqueY = 12;
+      // 強化雙層金框古風城名牌匾（深漆底＋銅釘角飾＋純白城名＋亮金兵力）
+      const plaqueY = 14;
       el('rect', {
-        x: -42, y: plaqueY, width: 84, height: 34, rx: 6,
-        fill: isSelected ? '#9e1c14' : '#1b130c',
-        stroke: isSelected ? '#ffe484' : '#d6b062',
-        'stroke-width': isSelected ? 2 : 1.4
+        x: -44, y: plaqueY, width: 88, height: 35, rx: 6,
+        fill: isSelected ? '#9a1a12' : '#191109',
+        stroke: isSelected ? '#ffe88c' : '#d9b260',
+        'stroke-width': isSelected ? 2.2 : 1.5
+      }, g);
+      el('rect', {
+        x: -41.5, y: plaqueY + 2.2, width: 83, height: 30.6, rx: 4.2,
+        fill: 'none',
+        stroke: isSelected ? 'rgba(255, 240, 175, 0.55)' : 'rgba(217, 178, 96, 0.35)',
+        'stroke-width': 0.8
       }, g);
 
-      // 左側勢力色識別條
+      // 左側勢力色識別條＋右上銅釘裝飾
       el('rect', {
-        x: -41, y: plaqueY + 1, width: 6, height: 32, rx: 4,
+        x: -43, y: plaqueY + 1, width: 6.5, height: 33, rx: 4,
         fill: color
       }, g);
+      el('circle', { cx: 39, cy: plaqueY + 5, r: 1.3, fill: '#f2cf78' }, g);
+      el('circle', { cx: 39, cy: plaqueY + 30, r: 1.3, fill: '#f2cf78' }, g);
 
       // 第一行：城名（純白無描邊，極致銳利）
       const nameTxt = el('text', {
-        x: 3, y: plaqueY + 15.5,
+        x: 3, y: plaqueY + 16,
         'text-anchor': 'middle',
         fill: '#ffffff',
-        'font-size': 14.5,
+        'font-size': 15,
         'font-weight': 700,
         'letter-spacing': '1px',
         'pointer-events': 'none'
@@ -437,10 +512,10 @@ window.MapView = (function () {
 
       // 第二行：兵力（亮金純淨字體，深淺模式皆清晰！）
       const troopTxt = el('text', {
-        x: 3, y: plaqueY + 29.5,
+        x: 3, y: plaqueY + 30.2,
         'text-anchor': 'middle',
-        fill: '#ffd978',
-        'font-size': 11.5,
+        fill: '#ffde7d',
+        'font-size': 11.8,
         'font-weight': 700,
         'pointer-events': 'none'
       }, g);
