@@ -122,6 +122,7 @@
 
       <div class="top-actions">
         <button id="btn-auto-domestic-all" class="btn-tool" title="幫所有自家城池自動安排本回合內政">⚡ 一鍵內政</button>
+        <button id="btn-top-grain-trade" class="btn-tool btn-tool-grain" title="隨時買進或賣出糧食">⚖️ 買賣糧食</button>
         <button id="btn-treasury" class="btn-tool">💎 寶庫</button>
         <button id="btn-rankings" class="btn-tool">🏆 英雄榜</button>
         <button id="btn-diplomacy" class="btn-tool">🤝 外交</button>
@@ -171,8 +172,9 @@
           <div id="panel-governor-row" class="governor-row hidden">
             <div id="gov-summary" class="gov-summary"></div>
             <div class="gov-actions">
-              <button type="button" id="btn-open-governor" class="btn-mini btn-gov">👑 委任太守</button>
-              <button type="button" id="btn-city-auto-domestic" class="btn-mini">⚡ 立即治理</button>
+              <button type="button" id="btn-city-grain-trade" class="btn-mini btn-grain">⚖️ 買賣糧</button>
+              <button type="button" id="btn-open-governor" class="btn-mini btn-gov">👑 太守</button>
+              <button type="button" id="btn-city-auto-domestic" class="btn-mini">⚡ 治理</button>
             </div>
           </div>
         </div>
@@ -180,7 +182,7 @@
         <!-- 城池數值格 -->
         <div class="city-metrics">
           <div class="metric-box"><span class="metric-label">💰 金錢</span><strong id="m-gold">0</strong></div>
-          <div class="metric-box"><span class="metric-label">🌾 糧草</span><strong id="m-food">0</strong></div>
+          <div class="metric-box" id="metric-food-box" title="點此直接買賣糧食"><span class="metric-label">🌾 糧食 <span class="metric-trade-tag">買賣</span></span><strong id="m-food">0</strong></div>
           <div class="metric-box"><span class="metric-label">🛡️ 兵力</span><strong id="m-troops">0</strong></div>
           <div class="metric-box"><span class="metric-label">🔥 士氣</span><strong id="m-morale">0</strong><div class="metric-mini-bar"><div id="mb-morale" class="mm-fill mm-morale"></div></div></div>
           <div class="metric-box"><span class="metric-label">🌾 農業</span><strong id="m-agri">0</strong><div class="metric-mini-bar"><div id="mb-agri" class="mm-fill mm-agri"></div></div></div>

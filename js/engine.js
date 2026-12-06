@@ -370,43 +370,52 @@ window.GameEngine = (function () {
     return { ok: true, msg: `落成大喜！${off.name} 在 ${city.name} 建成【${bMeta.icon}${bMeta.name}】（${bMeta.desc}）！` };
   }
 
-  // 動態糧商行情（依季節與月份波動，低買高賣！）
-  function getGrainPrice(state) {
+  // 動態糧商行情（依季節與月份波動，低買高賣！若有「大市場」享買更省、賣更賺優惠）
+  function getGrainPrice(state, city) {
     const m = state.month || 1;
     let base = 52;
-    let trend = '平穩行情';
-    if (m === 7 || m === 10) { base = 36; trend = '🌾 豐收低價・正是買糧囤積好時機！'; }
-    else if (m === 8 || m === 11) { base = 44; trend = '糧價偏低・適合買進'; }
-    else if (m === 12 || m <= 2) { base = 68; trend = '❄️ 冬季高價・適合賣糧大賺軍費！'; }
-    else if (m === 3 || m === 4) { base = 60; trend = '春耕青黃不接・糧價偏高'; }
+    let trend = '📊 本月行情平穩';
+    if (m === 7 || m === 10) { base = 36; trend = '🌾 豐收低價！現在買糧最划算'; }
+    else if (m === 8 || m === 11) { base = 44; trend = '🌾 糧價偏低，適合買進囤糧'; }
+    else if (m === 12 || m <= 2) { base = 68; trend = '❄️ 冬天高價！現在賣糧最賺錢'; }
+    else if (m === 3 || m === 4) { base = 60; trend = '🌱 春耕糧價偏高，適合賣糧換錢'; }
     const wave = (((state.turn || 1) * 7 + (state.marketSeed || 13)) % 9) - 4;
-    const buyPrice = clamp(base + wave, 30, 78);       // 每 100 糧買價（金）
-    const sellPrice = Math.max(24, Math.round(buyPrice * 0.88)); // 每 100 糧賣價（金）
-    return { buyPrice, sellPrice, trend };
+    let buyPrice = clamp(base + wave, 30, 78);       // 每 100 糧買價（金）
+    let sellPrice = Math.max(24, Math.round(buyPrice * 0.88)); // 每 100 糧賣價（金）
+    let hasMarketBonus = false;
+    if (city && hasBuilding(city, 'market')) {
+      hasMarketBonus = true;
+      const buyDisc = Math.max(2, Math.round(buyPrice * 0.05));
+      const sellBonus = Math.max(1, Math.round(sellPrice * 0.04));
+      buyPrice = Math.max(26, buyPrice - buyDisc);
+      sellPrice = Math.min(buyPrice - 1, sellPrice + sellBonus);
+    }
+    return { buyPrice, sellPrice, trend, hasMarketBonus };
   }
 
   function tradeGrain(state, cityId, action, foodAmount) {
     const city = state.cities[cityId];
-    if (!city || city.owner !== state.playerFaction) return { ok: false, msg: '只能在自家城池進行糧商貿易。' };
-    const { buyPrice, sellPrice } = getGrainPrice(state);
-    const units = Math.max(1, Math.floor(foodAmount / 100));
+    if (!city || city.owner !== state.playerFaction) return { ok: false, msg: '只能在自家城池買賣糧食。' };
+    const { buyPrice, sellPrice } = getGrainPrice(state, city);
+    const units = Math.floor((foodAmount || 0) / 100);
+    if (units < 1) return { ok: false, msg: '每次最少需買賣 100 糧食。' };
     const exactFood = units * 100;
 
     if (action === 'buy') {
       const cost = units * buyPrice;
-      if (city.gold < cost) return { ok: false, msg: `金錢不足（買進 ${exactFood} 糧需要 ${cost} 金）。` };
+      if (city.gold < cost) return { ok: false, msg: `金錢不夠喔（買 ${exactFood.toLocaleString()} 糧需要 ${cost.toLocaleString()} 金）。` };
       city.gold -= cost;
       city.food += exactFood;
-      return { ok: true, msg: `交易成功！花費 ${cost.toLocaleString()} 金，購入 ${exactFood.toLocaleString()} 糧草入倉！` };
+      return { ok: true, msg: `買進成功！花了 ${cost.toLocaleString()} 金，買到 ${exactFood.toLocaleString()} 糧食！` };
     }
     if (action === 'sell') {
-      if (city.food < exactFood) return { ok: false, msg: `糧草不足（城中目前僅有 ${city.food.toLocaleString()} 糧）。` };
+      if (city.food < exactFood) return { ok: false, msg: `糧食不夠喔（城裡目前只有 ${city.food.toLocaleString()} 糧）。` };
       const earn = units * sellPrice;
       city.food -= exactFood;
       city.gold += earn;
-      return { ok: true, msg: `交易成功！售出 ${exactFood.toLocaleString()} 糧草，進帳軍費 +${earn.toLocaleString()} 金！` };
+      return { ok: true, msg: `賣出成功！賣掉 ${exactFood.toLocaleString()} 糧食，賺了 +${earn.toLocaleString()} 金！` };
     }
-    return { ok: false, msg: '未知交易操作。' };
+    return { ok: false, msg: '未知的買賣操作。' };
   }
 
   // 官職冊封

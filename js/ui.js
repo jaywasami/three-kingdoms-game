@@ -478,6 +478,8 @@
 
     document.getElementById('m-gold').textContent = city.gold.toLocaleString();
     document.getElementById('m-food').textContent = city.food.toLocaleString();
+    const foodBox = document.getElementById('metric-food-box');
+    if (foodBox) foodBox.classList.toggle('metric-clickable', isPlayerCity);
     document.getElementById('m-troops').textContent = city.troops.toLocaleString();
     document.getElementById('m-morale').textContent = city.morale;
     document.getElementById('m-agri').textContent = city.agri;
@@ -559,12 +561,20 @@
 
     const built = GameEngine.getCityBuildings(city);
     const maxB = GameEngine.getMaxBuildings(city);
-    const grain = GameEngine.getGrainPrice(state);
+    const grain = GameEngine.getGrainPrice(state, city);
     const builtTags = built.length > 0
       ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${built.map(bid => `<span class="bldg-pill">${GameData.BUILDINGS[bid].icon}${GameData.BUILDINGS[bid].name}</span>`).join('')}</div>`
       : '';
 
-    container.innerHTML = (readyOffs.length === 0 ? `<div class="info-notice">本城武將皆已完成本回合行動。可切換其他城池、進行糧商貿易，或按「結束回合」進入下個月！</div>` : '') +
+    container.innerHTML = (readyOffs.length === 0 ? `<div class="info-notice">本城武將皆已完成本回合行動。可切換其他城池、買賣糧食，或按「結束回合」進入下個月！</div>` : '') + `
+      <button class="action-card action-card-grain" data-act="grain-trade">
+        <div>
+          <div class="ac-title" style="color:#8f4d06;">⚖️ 買賣糧食（糧商市場）</div>
+          <div class="ac-desc">${grain.trend}｜每 100 糧 買 ${grain.buyPrice} 金／賣 ${grain.sellPrice} 金（不耗武將次數）</div>
+        </div>
+        <span class="ac-cost">馬上買賣 →</span>
+      </button>
+    ` +
       items.map(it => `
         <button class="action-card" data-dom="${it.id}" ${readyOffs.length === 0 ? 'disabled' : ''}>
           <div>
@@ -581,13 +591,6 @@
           ${builtTags}
         </div>
         <span class="ac-cost">規劃建設 →</span>
-      </button>
-      <button class="action-card" data-act="grain-trade" style="border-color:#c68627;background:#fffaf0;">
-        <div>
-          <div class="ac-title" style="color:#8f5809;">⚖️ 糧商貿易（買糧／賣糧）</div>
-          <div class="ac-desc">${grain.trend}（每百糧 買${grain.buyPrice}金／賣${grain.sellPrice}金・免耗行動）</div>
-        </div>
-        <span class="ac-cost">進入市場 →</span>
       </button>
     `;
 
@@ -1381,6 +1384,7 @@
 
     openModal(`點將出征（出發城：${fromCity.name}）`, html, [
       { text: '取消', cls: 'btn-outline', onClick: closeModal },
+      { text: '⚖️ 先去買糧', cls: 'btn-secondary', onClick: () => openGrainTradeModal(fromCity, { mode: 'buy' }) },
       {
         text: '擂鼓出兵！',
         cls: 'btn-primary',
@@ -1400,7 +1404,7 @@
           const sendTroops = parseInt(document.getElementById('march-troops').value, 10);
           const foodCost = calcFoodCost(sendTroops, pickedIds);
           if (fromCity.food < foodCost) {
-            showToast(`糧草不足！出征需 ${foodCost} 糧，請調低兵力或先到「糧商貿易」買糧。`);
+            showToast(`糧食不夠！出征需要 ${foodCost.toLocaleString()} 糧，請調低兵力或按下方「先去買糧」。`);
             return;
           }
 
@@ -2385,40 +2389,255 @@
     });
   }
 
-  function openGrainTradeModal(city) {
-    const p = GameEngine.getGrainPrice(state);
+  function openGrainTradeModal(city, opts = {}) {
+    const myCities = GameEngine.getFactionCities(state, state.playerFaction);
+    if (!city || city.owner !== state.playerFaction) {
+      city = myCities[0];
+    }
+    if (!city) {
+      showToast('目前沒有自家城池可以買賣糧食喔！');
+      return;
+    }
+
+    const p = GameEngine.getGrainPrice(state, city);
+    const upkeep = Math.round(city.troops * 0.065);
+    const curIdx = myCities.findIndex(c => c.id === city.id);
+    let mode = opts.mode === 'sell' ? 'sell' : 'buy';
+    let amount = 0;
+
+    const getMaxAmt = (m) => m === 'buy'
+      ? Math.floor(city.gold / p.buyPrice) * 100
+      : Math.floor(city.food / 100) * 100;
+
+    const getDefaultAmt = (m) => {
+      const mx = getMaxAmt(m);
+      if (mx < 100) return 0;
+      return mx >= 500 ? 500 : mx;
+    };
+
+    amount = getDefaultAmt(mode);
+
+    const citySwitcherHtml = myCities.length > 1 ? `
+      <div class="grain-city-switcher">
+        <button type="button" id="grain-prev-city" class="grain-city-btn">◀ 上一城</button>
+        <div class="grain-city-title">🏯 ${city.name} <span>(${curIdx + 1}/${myCities.length})</span></div>
+        <button type="button" id="grain-next-city" class="grain-city-btn">下一城 ▶</button>
+      </div>
+    ` : '';
+
+    const feedbackHtml = opts.lastMsg ? `
+      <div class="grain-feedback ${opts.lastOk ? 'ok' : 'err'}">
+        ${opts.lastOk ? '✅' : '⚠️'} ${opts.lastMsg}
+      </div>
+    ` : '';
+
     const html = `
-      <div class="rate-preview-box">
-        <div>
-          <strong>本月糧商市場行情</strong>
-          <div class="rate-reasons">${p.trend}</div>
+      ${citySwitcherHtml}
+      ${feedbackHtml}
+
+      <div class="grain-res-row">
+        <div class="grain-res-card">
+          <span class="grain-res-label">💰 城內金錢</span>
+          <strong class="grain-res-val">${city.gold.toLocaleString()}</strong>
         </div>
-        <div style="text-align:right;font-size:13px;">
-          <div>買進價：<strong style="color:#a82820;font-size:16px;">${p.buyPrice} 金</strong> / 100糧</div>
-          <div>賣出價：<strong style="color:#1e6e3e;font-size:16px;">${p.sellPrice} 金</strong> / 100糧</div>
+        <div class="grain-res-card">
+          <span class="grain-res-label">🌾 城內糧食</span>
+          <strong class="grain-res-val">${city.food.toLocaleString()}</strong>
         </div>
       </div>
-      <div class="info-notice" style="margin-bottom:10px;">
-        <strong>${city.name}</strong> 現有：💰 金錢 <strong>${city.gold.toLocaleString()}</strong> ｜ 🌾 糧草 <strong>${city.food.toLocaleString()}</strong>（免消耗武將行動次數！）
+      ${city.troops > 0 ? `<div class="grain-upkeep-line">🛡️ 城內駐軍 ${city.troops.toLocaleString()} 人，每月約吃掉 <strong>${upkeep.toLocaleString()} 糧</strong></div>` : ''}
+
+      <div class="grain-price-card">
+        <div class="grain-price-trend">${p.trend}</div>
+        <div class="grain-price-pair">
+          <div class="grain-price-pill buy">買進：<strong>${p.buyPrice} 金</strong> / 100糧</div>
+          <div class="grain-price-pill sell">賣出：<strong>${p.sellPrice} 金</strong> / 100糧</div>
+        </div>
+        ${p.hasMarketBonus ? `<div class="grain-market-bonus">🏮 本城有「大市場」，買糧更便宜、賣糧賺更多！</div>` : ''}
+        <div class="grain-price-tip">💡 7月、10月豐收買最便宜；12～2月冬天賣最賺錢！隨時可交易，不扣武將行動次數。</div>
       </div>
-      <div class="trade-btn-grid">
-        <button class="btn-primary" data-trade="buy" data-amt="500">買進 500 糧（花 ${p.buyPrice * 5} 金）</button>
-        <button class="btn-primary" data-trade="buy" data-amt="1500">買進 1,500 糧（花 ${p.buyPrice * 15} 金）</button>
-        <button class="btn-secondary" data-trade="sell" data-amt="500">賣出 500 糧（賺 ${p.sellPrice * 5} 金）</button>
-        <button class="btn-secondary" data-trade="sell" data-amt="1500">賣出 1,500 糧（賺 ${p.sellPrice * 15} 金）</button>
+
+      <div class="grain-mode-tabs">
+        <button type="button" class="grain-mode-btn ${mode === 'buy' ? 'active-buy' : ''}" data-gmode="buy">📥 我要買糧</button>
+        <button type="button" class="grain-mode-btn ${mode === 'sell' ? 'active-sell' : ''}" data-gmode="sell">📤 我要賣糧</button>
+      </div>
+
+      <div class="grain-qty-panel">
+        <div class="grain-stepper">
+          <button type="button" id="grain-minus" class="grain-step-btn" aria-label="減少 100 糧">－</button>
+          <div class="grain-qty-display">
+            <strong id="grain-qty-num">0 糧</strong>
+            <span id="grain-gold-calc">花費 0 金</span>
+          </div>
+          <button type="button" id="grain-plus" class="grain-step-btn" aria-label="增加 100 糧">＋</button>
+        </div>
+
+        <input type="range" id="grain-slider" class="grain-slider" min="0" max="100" step="100" value="0" />
+
+        <div class="grain-presets" id="grain-presets">
+          <button type="button" class="grain-preset-btn" data-preset="100">100 糧</button>
+          <button type="button" class="grain-preset-btn" data-preset="500">500 糧</button>
+          <button type="button" class="grain-preset-btn" data-preset="1000">1,000 糧</button>
+          <button type="button" class="grain-preset-btn" data-preset="half">一半</button>
+          <button type="button" class="grain-preset-btn" data-preset="all">全部</button>
+        </div>
+
+        <div id="grain-after-preview" class="grain-after-preview"></div>
+        <div id="grain-warn-box" class="grain-warn-box hidden"></div>
+
+        <button type="button" id="grain-confirm-btn" class="grain-confirm-btn">確認交易</button>
       </div>
     `;
-    openModal(`⚖️ ${city.name}・糧商市場`, html, [{ text: '離開市場', cls: 'btn-outline', onClick: closeModal }]);
 
-    document.querySelectorAll('[data-trade]').forEach(btn => {
+    openModal(`⚖️ ${city.name}・買賣糧食`, html, [
+      { text: '離開市場', cls: 'btn-secondary', onClick: closeModal }
+    ]);
+
+    const sliderEl = document.getElementById('grain-slider');
+    const qtyNumEl = document.getElementById('grain-qty-num');
+    const goldCalcEl = document.getElementById('grain-gold-calc');
+    const afterEl = document.getElementById('grain-after-preview');
+    const warnEl = document.getElementById('grain-warn-box');
+    const confirmBtn = document.getElementById('grain-confirm-btn');
+    const minusBtn = document.getElementById('grain-minus');
+    const plusBtn = document.getElementById('grain-plus');
+
+    function syncTradeUI() {
+      const mx = getMaxAmt(mode);
+      if (mx < 100) {
+        amount = 0;
+      } else {
+        amount = Math.max(100, Math.min(mx, Math.floor(amount / 100) * 100));
+      }
+
+      document.querySelectorAll('[data-gmode]').forEach(b => {
+        b.classList.toggle('active-buy', b.dataset.gmode === 'buy' && mode === 'buy');
+        b.classList.toggle('active-sell', b.dataset.gmode === 'sell' && mode === 'sell');
+      });
+
+      sliderEl.min = mx >= 100 ? 100 : 0;
+      sliderEl.max = Math.max(100, mx);
+      sliderEl.value = amount;
+      sliderEl.disabled = mx < 100;
+
+      minusBtn.disabled = mx < 100 || amount <= 100;
+      plusBtn.disabled = mx < 100 || amount >= mx;
+
+      const units = Math.floor(amount / 100);
+      const money = units * (mode === 'buy' ? p.buyPrice : p.sellPrice);
+
+      qtyNumEl.textContent = `${amount.toLocaleString()} 糧`;
+      if (mode === 'buy') {
+        goldCalcEl.innerHTML = `需花費 <strong style="color:#a82820;">${money.toLocaleString()} 金</strong>`;
+        const afterGold = city.gold - money;
+        const afterFood = city.food + amount;
+        afterEl.innerHTML = mx >= 100
+          ? `買完後：💰 <strong>${afterGold.toLocaleString()} 金</strong>　｜　🌾 <strong>${afterFood.toLocaleString()} 糧</strong>`
+          : `目前最多可買：0 糧（買 100 糧需要 ${p.buyPrice} 金）`;
+        warnEl.classList.add('hidden');
+      } else {
+        goldCalcEl.innerHTML = `可賺進 <strong style="color:#1b6d3f;">+${money.toLocaleString()} 金</strong>`;
+        const afterGold = city.gold + money;
+        const afterFood = city.food - amount;
+        afterEl.innerHTML = mx >= 100
+          ? `賣完後：💰 <strong>${afterGold.toLocaleString()} 金</strong>　｜　🌾 <strong>${afterFood.toLocaleString()} 糧</strong>`
+          : `目前城內糧食不到 100 糧，無法賣出。`;
+        if (mx >= 100 && city.troops > 500 && afterFood < upkeep * 2) {
+          warnEl.textContent = `⚠️ 提醒：賣完只剩 ${afterFood.toLocaleString()} 糧，可能不夠士兵吃兩個月（每月吃約 ${upkeep.toLocaleString()} 糧），小心斷糧掉士氣喔！`;
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.classList.add('hidden');
+        }
+      }
+
+      document.querySelectorAll('.grain-preset-btn').forEach(btn => {
+        const key = btn.dataset.preset;
+        let targetVal = 0;
+        if (key === 'half') targetVal = Math.floor((mx / 2) / 100) * 100;
+        else if (key === 'all') targetVal = mx;
+        else targetVal = parseInt(key, 10);
+        const disabled = mx < 100 || targetVal < 100 || targetVal > mx;
+        btn.disabled = disabled;
+        btn.classList.toggle('active', !disabled && amount === targetVal);
+      });
+
+      confirmBtn.classList.toggle('is-sell', mode === 'sell');
+      if (mx < 100) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = mode === 'buy'
+          ? `💰 金錢不夠（至少需 ${p.buyPrice} 金）`
+          : `🌾 糧食不足 100 糧，無法賣出`;
+      } else {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = mode === 'buy'
+          ? `📥 確認買進 ${amount.toLocaleString()} 糧（花 ${money.toLocaleString()} 金）`
+          : `📤 確認賣出 ${amount.toLocaleString()} 糧（賺 ${money.toLocaleString()} 金）`;
+      }
+    }
+
+    document.querySelectorAll('[data-gmode]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const res = GameEngine.tradeGrain(state, city.id, btn.dataset.trade, parseInt(btn.dataset.amt, 10));
-        if (res.ok) SoundFX.domestic();
-        showToast(res.msg);
-        renderAll();
-        openGrainTradeModal(state.cities[city.id]);
+        SoundFX.click();
+        mode = btn.dataset.gmode;
+        amount = getDefaultAmt(mode);
+        syncTradeUI();
       });
     });
+
+    sliderEl.addEventListener('input', () => {
+      amount = parseInt(sliderEl.value, 10) || 0;
+      syncTradeUI();
+    });
+
+    minusBtn.addEventListener('click', () => {
+      SoundFX.click();
+      amount = Math.max(100, amount - 100);
+      syncTradeUI();
+    });
+
+    plusBtn.addEventListener('click', () => {
+      SoundFX.click();
+      const mx = getMaxAmt(mode);
+      amount = Math.min(mx, amount + 100);
+      syncTradeUI();
+    });
+
+    document.querySelectorAll('.grain-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        const mx = getMaxAmt(mode);
+        const key = btn.dataset.preset;
+        if (key === 'half') amount = Math.max(100, Math.floor((mx / 2) / 100) * 100);
+        else if (key === 'all') amount = mx;
+        else amount = Math.min(mx, parseInt(key, 10));
+        syncTradeUI();
+      });
+    });
+
+    confirmBtn.addEventListener('click', () => {
+      if (amount < 100) return;
+      const res = GameEngine.tradeGrain(state, city.id, mode, amount);
+      if (res.ok) SoundFX.domestic();
+      else SoundFX.click();
+      showToast(res.msg);
+      renderAll();
+      openGrainTradeModal(state.cities[city.id], { mode, lastMsg: res.msg, lastOk: res.ok });
+    });
+
+    if (myCities.length > 1) {
+      const switchCity = (delta) => {
+        SoundFX.click();
+        const nextCity = myCities[(curIdx + delta + myCities.length) % myCities.length];
+        selectedCityId = nextCity.id;
+        MapView.focusCity(nextCity);
+        renderAll();
+        openGrainTradeModal(nextCity, { mode });
+      };
+      document.getElementById('grain-prev-city').addEventListener('click', () => switchCity(-1));
+      document.getElementById('grain-next-city').addEventListener('click', () => switchCity(1));
+    }
+
+    syncTradeUI();
   }
 
   function openCourtModal(city) {
@@ -2631,6 +2850,11 @@
       renderAll();
     });
 
+    document.getElementById('btn-top-grain-trade').addEventListener('click', () => {
+      SoundFX.click();
+      openGrainTradeModal(state.cities[selectedCityId]);
+    });
+
     document.getElementById('btn-treasury').addEventListener('click', () => { SoundFX.click(); openTreasuryModal(); });
     document.getElementById('btn-rankings').addEventListener('click', () => { SoundFX.click(); openRankingsModal('factions'); });
     document.getElementById('btn-diplomacy').addEventListener('click', () => { SoundFX.click(); openDiplomacyModal(); });
@@ -2669,6 +2893,18 @@
           openCategorySheet(currentTab);
         }
       });
+    });
+
+    document.getElementById('btn-city-grain-trade').addEventListener('click', () => {
+      SoundFX.click();
+      openGrainTradeModal(state.cities[selectedCityId]);
+    });
+
+    document.getElementById('metric-food-box').addEventListener('click', () => {
+      const c = state && state.cities[selectedCityId];
+      if (!c || c.owner !== state.playerFaction) return;
+      SoundFX.click();
+      openGrainTradeModal(c);
     });
 
     document.getElementById('btn-open-governor').addEventListener('click', () => {
