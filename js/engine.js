@@ -275,30 +275,76 @@ window.GameEngine = (function () {
       status: 'playing' // playing | victory | defeat
     };
 
-    // 套用玩家勾選的「歷代與明清名將包」（不需啟用自創武將也可單獨啟用！）
-    if (customCfg && Array.isArray(customCfg.enabledPacks) && customCfg.enabledPacks.length > 0) {
-      const deployMode = customCfg.packDeployMode || 'free';
-      customCfg.enabledPacks.forEach(pid => {
-        applyOfficerPackToState(state, pid, deployMode);
-      });
+    // 套用玩家勾選的「歷代・明清・民國名將包／單獨挑選名將」（不需啟用自創武將也可單獨啟用！）
+    const selectedPackOffIds = getSelectedPackOfficerIds(customCfg);
+    if (selectedPackOffIds.length > 0) {
+      const deployMode = (customCfg && customCfg.packDeployMode) || 'free';
+      applyPackOfficersToState(state, selectedPackOffIds, deployMode);
     }
 
     return state;
   }
 
-  // 將指定的歷代／明清名將包加入遊戲中（支援開局自動加入，也支援舊存檔中途召喚！）
-  function applyOfficerPackToState(state, packId, deployMode = 'free') {
-    const pack = (GameData.OFFICER_PACKS || []).find(p => p.id === packId);
-    if (!pack) return { ok: false, msg: '找不到這個名將包。', added: 0 };
+  // 取得全部名將包武將清單
+  function getAllPackOfficers() {
+    const out = [];
+    (GameData.OFFICER_PACKS || []).forEach(pk => {
+      pk.officers.forEach(o => out.push(o));
+    });
+    return out;
+  }
+
+  // 解析玩家設定中已勾選的名將包武將 ID 清單（同時向下相容舊版整包 enabledPacks 設定！）
+  function getSelectedPackOfficerIds(customCfg) {
+    if (!customCfg) return [];
+    const validIds = new Set(getAllPackOfficers().map(o => o.id));
+    if (Array.isArray(customCfg.selectedPackOfficers)) {
+      const seen = new Set();
+      return customCfg.selectedPackOfficers.filter(id => {
+        if (!validIds.has(id) || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+    }
+    if (Array.isArray(customCfg.enabledPacks) && customCfg.enabledPacks.length > 0) {
+      const ids = [];
+      const seen = new Set();
+      customCfg.enabledPacks.forEach(pid => {
+        const pk = (GameData.OFFICER_PACKS || []).find(p => p.id === pid);
+        if (!pk) return;
+        pk.officers.forEach(o => {
+          if (!seen.has(o.id)) {
+            seen.add(o.id);
+            ids.push(o.id);
+          }
+        });
+      });
+      return ids;
+    }
+    return [];
+  }
+
+  // 將指定的歷代／明清／民國名將（支援整包或單獨挑選多位武將！）加入遊戲中
+  function applyPackOfficersToState(state, officerIds, deployMode = 'free', label = null) {
+    if (!Array.isArray(officerIds) || officerIds.length === 0) {
+      return { ok: false, msg: '請先勾選要加入的名將。', added: 0 };
+    }
     if (!Array.isArray(state.activePacks)) state.activePacks = [];
+
+    const allPackMap = {};
+    (GameData.OFFICER_PACKS || []).forEach(pk => {
+      pk.officers.forEach(o => { allPackMap[o.id] = o; });
+    });
 
     const allCities = Object.values(state.cities);
     const playerCities = allCities.filter(c => c.owner === state.playerFaction);
     const aliveFactionIds = [...new Set(allCities.map(c => c.owner).filter(Boolean))];
-    let added = 0;
+    const addedOfficers = [];
 
-    pack.officers.forEach((meta, idx) => {
-      if (state.officers[meta.id]) return;
+    officerIds.forEach((oid, idx) => {
+      const meta = allPackMap[oid];
+      if (!meta || state.officers[meta.id]) return;
+
       let factionId = null;
       let cityId = allCities[idx % allCities.length]?.id || null;
       let loyalty = 82;
@@ -329,13 +375,22 @@ window.GameEngine = (function () {
         acted: false,
         merit: 0
       };
-      added++;
+      addedOfficers.push(meta);
     });
 
-    if (!state.activePacks.includes(packId)) state.activePacks.push(packId);
-    if (added === 0) return { ok: false, msg: `「${pack.name}」已經加入過本局了！`, added: 0 };
+    // 若某名將包全部武將皆已入局，自動標記至 activePacks
+    (GameData.OFFICER_PACKS || []).forEach(pk => {
+      if (pk.officers.every(o => !!state.officers[o.id]) && !state.activePacks.includes(pk.id)) {
+        state.activePacks.push(pk.id);
+      }
+    });
 
-    // 同步該名將包對應的歷代專屬神兵名器（若尚未被他人持有，直接配給原主人！）
+    const added = addedOfficers.length;
+    if (added === 0) {
+      return { ok: false, msg: '所選名將都已經在本局中了！', added: 0 };
+    }
+
+    // 同步對應的歷代專屬神兵名器（若尚未被他人持有，直接配給原主人！）
     const tr = ensureTreasures(state);
     (GameData.TREASURES || []).forEach(t => {
       if (t.initOwner && state.officers[t.initOwner] && tr[t.id] && !tr[t.id].holderId && !tr[t.id].ownerFaction) {
@@ -345,9 +400,20 @@ window.GameEngine = (function () {
     });
 
     const modeDesc = deployMode === 'player' ? '直接投效我方麾下' : deployMode === 'random' ? '隨機加入天下各方勢力' : '隱居九州各地待君招攬';
-    const names = pack.officers.slice(0, 4).map(o => o.name).join('、');
-    addChronicle(state, `【名將降世】「${pack.name}」${added} 位傳奇名將（${names}等）${modeDesc}！`);
-    return { ok: true, added, msg: `✨ 「${pack.name}」${added} 位名將已${modeDesc}！` };
+    const names = addedOfficers.slice(0, 4).map(o => o.name).join('、') + (added > 4 ? '等' : '');
+    const eraTags = [...new Set(addedOfficers.map(o => o.eraTag).filter(Boolean))].join('・');
+    const titleLabel = label || (eraTags ? `${eraTags}名將` : '歷代名將');
+    addChronicle(state, `【名將降世】「${titleLabel}」${added} 位傳奇名將（${names}）${modeDesc}！`);
+    return { ok: true, added, msg: `✨ 「${titleLabel}」${added} 位名將（${names}）已${modeDesc}！` };
+  }
+
+  // 將指定的歷代／明清／民國名將包整包加入遊戲中
+  function applyOfficerPackToState(state, packId, deployMode = 'free') {
+    const pack = (GameData.OFFICER_PACKS || []).find(p => p.id === packId);
+    if (!pack) return { ok: false, msg: '找不到這個名將包。', added: 0 };
+    const res = applyPackOfficersToState(state, pack.officers.map(o => o.id), deployMode, pack.name);
+    if (!res.ok) return { ok: false, msg: `「${pack.name}」已經全部加入過本局了！`, added: 0 };
+    return res;
   }
 
   // 讓舊存檔也能一鍵補齊 120 位新增的三國名將（總計 210 位正統三國武將！）
@@ -2414,6 +2480,8 @@ window.GameEngine = (function () {
     getSavedCustomOfficer,
     saveCustomOfficer,
     createNewGame,
+    getSelectedPackOfficerIds,
+    applyPackOfficersToState,
     applyOfficerPackToState,
     syncExpandedOfficersToState,
     getFactionCities,

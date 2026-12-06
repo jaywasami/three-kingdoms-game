@@ -276,11 +276,32 @@ window.PortraitKit = (function () {
     return pool[hashStr(key || 'hero') % pool.length];
   }
 
+  const CURATED_PORTRAITS = {
+    rc_sunliren:    'zhaoyun',
+    rc_zhangzizhong:'guanyu',
+    rc_xueyue:      'zhouyu',
+    rc_baichongxi:  'luxun',
+    rc_lizongren:   'sunquan',
+    rc_zhanglingfu: 'machao',
+    rc_duyuming:    'zhangliao',
+    rc_daianlan:    'taishici',
+    rc_weilihuang:  'lumeng',
+    rc_fuzuoyi:     'caoren',
+    rc_caie:        'jiangwei',
+    rc_jiangbaili:  'guojia',
+    rc_songzheyuan: 'xiahoudun',
+    rc_jihongchang: 'ganning',
+    rc_xiejinyuan:  'xusheng'
+  };
+
   function getPortraitSrc(officer) {
     if (!officer) return 'assets/portraits/custom_default.jpg';
     const id = officer.id || '';
     if (PAINTED_IDS.has(id)) {
       return `assets/portraits/${id}.jpg`;
+    }
+    if (CURATED_PORTRAITS[id]) {
+      return `assets/portraits/${CURATED_PORTRAITS[id]}.jpg`;
     }
     if (id === 'custom_aide1') return 'assets/portraits/yuejin.jpg';
     if (id === 'custom_aide2') return 'assets/portraits/caozhi.jpg';

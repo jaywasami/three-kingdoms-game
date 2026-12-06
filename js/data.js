@@ -393,6 +393,30 @@ window.GameData = (function () {
         ['qg_senggerinchen','僧格林沁',88,91, 68, 56, 80,'cavalry', 'feijiang', '統領蒙古鐵騎縱橫南北的晚清驃騎親王。'],
         ['qg_agui',       '阿桂',    93, 82, 88, 88, 86, 'infantry','dongcha',  '平定大小金川與新疆、乾隆朝第一常勝名帥！']
       ]
+    },
+    {
+      id: 'pack_minguo',
+      name: '民國名將包',
+      eraTag: '民國',
+      icon: '🎖️',
+      desc: '孫立人、張自忠、薛岳、白崇禧、李宗仁、張靈甫、杜聿明、戴安瀾、蔡鍔、蔣百里、謝晉元等 15 位民國鐵血名將！',
+      officers: [
+        ['rc_sunliren',    '孫立人', 97, 88, 91, 82, 92, 'infantry', 'shenjiang', '東方隆美爾！仁安羌大捷與緬北反攻名揚世界的新一軍戰神！'],
+        ['rc_zhangzizhong','張自忠', 93, 93, 80, 74, 96, 'infantry', 'wushuang',  '棗宜會戰以身殉國的鐵血抗戰名將，忠烈浩氣震懾千秋！'],
+        ['rc_xueyue',      '薛岳',   98, 88, 94, 78, 90, 'infantry', 'shensuan',  '抗戰戰神！三次長沙大捷以「天爐戰法」殲敵無數！'],
+        ['rc_baichongxi',  '白崇禧', 95, 76, 97, 88, 88, 'archer',   'shensuan',  '小諸葛！北伐與抗戰時期智謀冠絕天下的桂系兵學名帥！'],
+        ['rc_lizongren',   '李宗仁', 93, 82, 88, 84, 92, 'infantry', 'bawang',    '台兒莊大捷親臨督戰大破強敵的桂系統帥！'],
+        ['rc_zhanglingfu', '張靈甫', 90, 92, 78, 66, 84, 'cavalry',  'jixing',    '抗戰虎將，萬家嶺大捷奇襲張古山立下赫赫奇功！'],
+        ['rc_duyuming',    '杜聿明', 92, 84, 86, 76, 84, 'cavalry',  'shenjiang', '崑崙關大捷統帥第五軍勇克天險的裝甲名將！'],
+        ['rc_daianlan',    '戴安瀾', 91, 89, 84, 72, 92, 'infantry', 'tiebi',     '海鷗將軍！遠征軍同古保衛戰力抗強敵、鐵骨錚錚！'],
+        ['rc_weilihuang',  '衛立煌', 92, 84, 86, 78, 86, 'infantry', 'dongcha',   '衛虎將軍！忻口會戰與滇西反攻克松山騰衝的名帥！'],
+        ['rc_fuzuoyi',     '傅作義', 93, 82, 86, 84, 88, 'archer',   'tiebi',     '涿州守城與綏遠百靈廟大捷威震塞外的守城奇將！'],
+        ['rc_caie',        '蔡鍔',   95, 84, 94, 90, 96, 'cavalry',  'jixing',    '護國軍神！雲南起義護國討袁、一代青年兵學泰斗！'],
+        ['rc_jiangbaili',  '蔣百里', 86, 48, 98, 92, 92, 'archer',   'shensuan',  '民國第一兵學泰斗！著《國防論》預見持久戰大勢的戰略大師！'],
+        ['rc_songzheyuan', '宋哲元', 88, 90, 74, 70, 86, 'infantry', 'huchi',     '喜峰口大刀隊夜襲破敵的西北軍鐵血悍將！'],
+        ['rc_jihongchang', '吉鴻昌', 88, 92, 72, 66, 90, 'cavalry',  'wushuang',  '察哈爾收復多倫的鐵血猛將，恨不抗日死、豪氣干雲！'],
+        ['rc_xiejinyuan',  '謝晉元', 90, 86, 82, 74, 96, 'infantry', 'tiebi',     '八百壯士死守四行倉庫、名震中外的鐵壁英雄！']
+      ]
     }
   ].map(pack => ({
     ...pack,
@@ -955,7 +979,12 @@ window.GameData = (function () {
     { id: 'shaobing_book', name: '青田奇門卷', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { int: 12, pol: 5 }, initOwner: 'mg_liubowen',      desc: '相傳劉伯溫所藏天文兵法奇卷，料敵先機！' },
     // 歷代珍寶
     { id: 'xuanjia_armor', name: '玄甲龍鱗袍', cat: 'relic',  icon: '🛡️', rarity: '神品', bonuses: { lea: 8, war: 5 },  initOwner: 'ts_lishimin',      desc: '大唐玄甲軍鎮軍名甲，刀箭難傷、氣勢如虹。' },
-    { id: 'guoxing_seal',  name: '延平王金印', cat: 'relic',  icon: '👑', rarity: '神品', bonuses: { cha: 11, lea: 6 }, initOwner: 'mg_zhengchenggong',desc: '威鎮海疆的國姓爺金印，極大鼓舞將士忠誠與名聲！' }
+    { id: 'guoxing_seal',  name: '延平王金印', cat: 'relic',  icon: '👑', rarity: '神品', bonuses: { cha: 11, lea: 6 }, initOwner: 'mg_zhengchenggong',desc: '威鎮海疆的國姓爺金印，極大鼓舞將士忠誠與名聲！' },
+    // ==================== 民國名將專屬名器寶物（+4 件，共 44 件名器！） ====================
+    { id: 'zhongzheng_jian', name: '中正佩劍',   cat: 'weapon', icon: '⚔️', rarity: '神品', bonuses: { war: 8, lea: 6 },  initOwner: 'rc_sunliren',      desc: '民國名將獲頒之榮譽佩劍，鼓舞三軍士氣、所向披靡！' },
+    { id: 'dadao_blade',     name: '喜峰口大刀', cat: 'weapon', icon: '⚔️', rarity: '名品', bonuses: { war: 10, cha: 3 }, initOwner: 'rc_songzheyuan',   desc: '西北軍大刀隊夜襲破敵的鐵血重刀，近戰衝鋒銳不可當！' },
+    { id: 'guofang_book',    name: '國防論兵書', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { int: 11, pol: 6 }, initOwner: 'rc_jiangbaili',    desc: '蔣百里嘔心瀝血之現代戰略巨著，洞悉戰局決勝千里！' },
+    { id: 'tianlu_map',      name: '天爐戰法圖', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { lea: 10, int: 7 }, initOwner: 'rc_xueyue',        desc: '三次長沙大捷奇陣兵圖，誘敵深入、四面合圍殲敵無數！' }
   ];
 
   const TREASURE_CATS = {
@@ -1023,7 +1052,13 @@ window.GameData = (function () {
     mg_qinliangyu:     { name: '白桿神兵破敵陣',   quote: '白桿女帥衝鋒在前，敵軍節節敗退！', dmgMul: 2.30, moraleDrop: 28, defBreak: 22 },
     qg_nurhaci:        { name: '八旗鐵騎薩爾滸',   quote: '八旗雄師齊聲吶喊，鐵騎洪流吞沒敵陣！', dmgMul: 2.45, moraleDrop: 32, defBreak: 24 },
     qg_kangxi:         { name: '聖祖御駕定乾坤',   quote: '天威赫赫震懾四海，敵軍士氣瞬間瓦解！', dmgMul: 2.35, moraleDrop: 34, defBreak: 24 },
-    qg_zuozongtang:    { name: '抬棺出征平西策',   quote: '「我之疆索，尺寸不可讓人！」鐵血雄師步步進逼！', dmgMul: 2.40, moraleDrop: 32, defBreak: 28 }
+    qg_zuozongtang:    { name: '抬棺出征平西策',   quote: '「我之疆索，尺寸不可讓人！」鐵血雄師步步進逼！', dmgMul: 2.40, moraleDrop: 32, defBreak: 28 },
+    rc_xueyue:         { name: '天爐戰法殲滅陣',   quote: '「長沙不失，敵必葬身天爐！」四面合圍殲敵無數！', dmgMul: 2.48, moraleDrop: 34, defBreak: 30 },
+    rc_sunliren:       { name: '新一軍雷霆閃擊',   quote: '「狹路相逢勇者勝！」精銳鐵師破竹長驅！', dmgMul: 2.45, moraleDrop: 32, defBreak: 28 },
+    rc_baichongxi:     { name: '小諸葛奇謀決策',   quote: '「兵貴神速，以奇制勝！」料敵機先粉碎敵軍！', dmgMul: 2.35, moraleDrop: 34, defBreak: 30 },
+    rc_zhangzizhong:   { name: '鐵血忠烈萬里斬',   quote: '「為國家民族死之決心，海不清，石不爛！」全軍死戰震天！', dmgMul: 2.45, moraleDrop: 36, defBreak: 24 },
+    rc_caie:           { name: '護國軍神破敵陣',   quote: '「為四萬萬人爭人格！」護國鐵騎橫掃千軍！', dmgMul: 2.38, moraleDrop: 32, defBreak: 26 },
+    rc_xiejinyuan:     { name: '八百壯士鐵壁陣',   quote: '「中國不會亡！」寸土不讓、反擊雷霆萬鈞！', dmgMul: 2.30, moraleDrop: 32, defBreak: 24 }
   };
 
   // 歷史初始羈絆（桃園結義、江東雙璧、夫妻聯姻）

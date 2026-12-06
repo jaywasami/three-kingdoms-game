@@ -2032,21 +2032,28 @@ button:disabled {
 .pack-card-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 9px;
+  gap: 10px;
 }
 
 .pack-toggle-card,
 .pack-summon-card {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
   padding: 11px 12px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #fffcf5;
   border: 2px solid #c9b086;
   text-align: left;
-  cursor: pointer;
   transition: all 0.14s ease;
+}
+
+.pack-toggle-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
 }
 
 .pack-toggle-card.selected {
@@ -2058,11 +2065,20 @@ button:disabled {
 .pack-toggle-card.selected .mp-check {
   background: #b82c22;
   border-color: #8a1911;
+  color: #fff;
 }
 
-.pack-summon-card {
-  cursor: default;
-  justify-content: space-between;
+.pack-toggle-card.partial,
+.pack-summon-card.partial {
+  border-color: #c68627;
+  background: #fff9eb;
+  box-shadow: 0 2px 8px rgba(198, 134, 39, 0.16);
+}
+
+.pack-toggle-card.partial .mp-check {
+  background: #c68627;
+  border-color: #966010;
+  color: #fff;
 }
 
 .pack-summon-card.joined {
@@ -2076,7 +2092,7 @@ button:disabled {
 }
 
 .pack-card-title {
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--ink-primary);
   display: flex;
@@ -2087,23 +2103,210 @@ button:disabled {
 }
 
 .pack-card-desc {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-secondary);
   line-height: 1.45;
 }
 
+.pack-count-pill {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(138, 111, 77, 0.16);
+  color: #5b4328;
+}
+
+.pack-toggle-card.selected .pack-count-pill {
+  background: rgba(184, 44, 34, 0.15);
+  color: #8f1d14;
+}
+
+.pack-toggle-card.partial .pack-count-pill {
+  background: rgba(198, 134, 39, 0.2);
+  color: #7d4c05;
+}
+
+.pack-enter-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #b58c4d;
+  background: linear-gradient(180deg, #fffdf8 0%, #f3e4c3 100%);
+  color: #5b3812;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.pack-enter-btn:hover,
+.pack-enter-btn:active {
+  background: linear-gradient(180deg, #fff5dc 0%, #ead19a 100%);
+  border-color: #8f2318;
+  color: #8f2318;
+}
+
+.pack-summon-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
 .pack-summon-btn {
-  flex-shrink: 0;
-  min-height: 42px;
-  padding: 8px 13px !important;
+  min-height: 44px;
+  padding: 8px 10px !important;
   font-size: 14.5px !important;
+}
+
+/* 進入單一武將包單獨挑將清單 */
+.pack-detail-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1.5px solid rgba(138, 111, 77, 0.35);
+}
+
+.pack-back-btn {
+  min-height: 42px;
+  padding: 8px 14px !important;
+  font-size: 15px !important;
+  font-weight: 800;
+}
+
+.pack-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  color: var(--ink-primary);
+}
+
+.pack-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pack-detail-count {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 800;
+  color: #a82820;
+}
+
+.pack-off-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.pack-off-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: #fffdf7;
+  border: 2px solid #d4be96;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+
+.pack-off-item.selected {
+  border-color: #b82c22;
+  background: #fff2dc;
+  box-shadow: 0 2px 8px rgba(184, 44, 34, 0.18);
+}
+
+.pack-off-item.selected .mp-check {
+  background: #b82c22;
+  border-color: #8a1911;
+  color: #fff;
+}
+
+.pack-off-item.already-in {
+  border-color: #6ab587;
+  background: #edf7f0;
+  opacity: 0.85;
+  cursor: default;
+}
+
+.pack-off-item.already-in .mp-check {
+  background: #2f8a52;
+  border-color: #21663c;
+  color: #fff;
+}
+
+.pack-off-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pack-off-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 16px;
+  color: var(--ink-primary);
+  margin-bottom: 3px;
+}
+
+.pack-off-troop {
+  font-size: 12.5px;
+  color: #6d5538;
+  font-weight: 700;
+}
+
+.pack-in-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1f6b3d;
+  background: #d5f0de;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.pack-off-stats {
+  font-size: 13.5px;
+  color: #4f3b26;
+  margin-bottom: 3px;
+  letter-spacing: 0.3px;
+}
+
+.pack-off-stats b {
+  color: #8f2318;
+  margin-right: 4px;
+}
+
+.pack-off-bio {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.pack-detail-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1.5px solid rgba(138, 111, 77, 0.3);
 }
 
 .era-tag {
   display: inline-block;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 4px;
   color: #fffdf5;
   background: #8a4a06;
@@ -2113,6 +2316,7 @@ button:disabled {
 .era-唐宋 { background: #266944; }
 .era-大明 { background: #b8670a; }
 .era-大清 { background: #25528a; }
+.era-民國 { background: #1e6b6b; }
 
 .custom-hero-section {
   background: #faf3e3;
@@ -2136,27 +2340,46 @@ button:disabled {
 }
 
 @media (max-width: 860px) {
-  .pack-card-grid {
+  .pack-card-grid,
+  .pack-off-list {
     grid-template-columns: 1fr;
   }
-  .pack-summon-card,
   .ency-pack-banner,
   .pack-sync-box {
     flex-direction: column;
     align-items: stretch;
   }
+  .pack-summon-actions {
+    grid-template-columns: 1fr 1fr;
+  }
   .pack-summon-btn,
+  .pack-enter-btn,
+  #btn-open-ig-packs,
+  #btn-sync-tk-offs {
+    min-height: 46px;
+    font-size: 15.5px !important;
+  }
   #btn-open-ig-packs,
   #btn-sync-tk-offs {
     width: 100%;
-    min-height: 46px;
-    font-size: 16px !important;
   }
   .pack-card-title {
-    font-size: 16.5px;
+    font-size: 17px;
   }
   .pack-card-desc {
-    font-size: 14px;
+    font-size: 14.5px;
+  }
+  .pack-off-item {
+    padding: 12px;
+  }
+  .pack-off-head {
+    font-size: 17px;
+  }
+  .pack-off-stats {
+    font-size: 14.5px;
+  }
+  .pack-off-bio {
+    font-size: 13.5px;
   }
 }
 
