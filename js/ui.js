@@ -557,7 +557,14 @@
       { id: 'train',    icon: '🔥', title: '訓練部隊', desc: '嚴格操練大幅提高士氣與戰力（看統率）', cost: '120 糧', sortKey: 'lea' }
     ];
 
-    container.innerHTML = (readyOffs.length === 0 ? `<div class="info-notice">本城武將皆已完成本回合行動。可切換其他城池，或按右上角「結束回合」進入下個月！</div>` : '') +
+    const built = GameEngine.getCityBuildings(city);
+    const maxB = GameEngine.getMaxBuildings(city);
+    const grain = GameEngine.getGrainPrice(state);
+    const builtTags = built.length > 0
+      ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${built.map(bid => `<span class="bldg-pill">${GameData.BUILDINGS[bid].icon}${GameData.BUILDINGS[bid].name}</span>`).join('')}</div>`
+      : '';
+
+    container.innerHTML = (readyOffs.length === 0 ? `<div class="info-notice">本城武將皆已完成本回合行動。可切換其他城池、進行糧商貿易，或按「結束回合」進入下個月！</div>` : '') +
       items.map(it => `
         <button class="action-card" data-dom="${it.id}" ${readyOffs.length === 0 ? 'disabled' : ''}>
           <div>
@@ -566,7 +573,33 @@
           </div>
           <span class="ac-cost">${it.cost}</span>
         </button>
-      `).join('');
+      `).join('') + `
+      <button class="action-card" data-act="build-facility" style="border-color:#2e6b4f;background:#f4fbf7;">
+        <div>
+          <div class="ac-title" style="color:#1e5c3e;">🏗️ 興建城池特色設施（已建 ${built.length}/${maxB}）</div>
+          <div class="ac-desc">蓋大兵營、大市場、大糧倉、守城箭樓、神兵鍛造坊或求賢館</div>
+          ${builtTags}
+        </div>
+        <span class="ac-cost">規劃建設 →</span>
+      </button>
+      <button class="action-card" data-act="grain-trade" style="border-color:#c68627;background:#fffaf0;">
+        <div>
+          <div class="ac-title" style="color:#8f5809;">⚖️ 糧商貿易（買糧／賣糧）</div>
+          <div class="ac-desc">${grain.trend}（每百糧 買${grain.buyPrice}金／賣${grain.sellPrice}金・免耗行動）</div>
+        </div>
+        <span class="ac-cost">進入市場 →</span>
+      </button>
+    `;
+
+    container.querySelector('[data-act="build-facility"]').addEventListener('click', () => {
+      SoundFX.click();
+      openBuildingModal(city, readyOffs);
+    });
+
+    container.querySelector('[data-act="grain-trade"]').addEventListener('click', () => {
+      SoundFX.click();
+      openGrainTradeModal(city);
+    });
 
     container.querySelectorAll('[data-dom]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -621,6 +654,13 @@
         </div>
         <span class="ac-cost">開啟寶庫 →</span>
       </button>
+      <button class="action-card" data-act="court" style="border-color:#a82820;background:#fff7f0;">
+        <div>
+          <div class="ac-title" style="color:#a82820;">🏮 官職冊封與結拜聯姻</div>
+          <div class="ac-desc">冊封大將軍／大都督大幅強化戰力，或締結結義／夫妻連攜合擊！</div>
+        </div>
+        <span class="ac-cost">封官結義 →</span>
+      </button>
       <button class="action-card" data-act="transfer" ${friendAdj.length === 0 ? 'disabled' : ''}>
         <div>
           <div class="ac-title">🚚 調動武將與輸送兵糧</div>
@@ -654,6 +694,11 @@
     container.querySelector('[data-act="treasury"]').addEventListener('click', () => {
       SoundFX.click();
       openTreasuryModal();
+    });
+
+    container.querySelector('[data-act="court"]').addEventListener('click', () => {
+      SoundFX.click();
+      openCourtModal(city);
     });
 
     container.querySelector('[data-act="transfer"]').addEventListener('click', () => {
@@ -739,14 +784,20 @@
       const sk = GameData.SKILLS[o.skill];
       const tr = GameData.TROOP_TYPES[o.troop];
       const eff = GameEngine.getEffectiveStats(state, o);
-      const tHtml = eff.items.length > 0
-        ? `<div class="treasure-row">${eff.items.map(it => `<span class="treasure-pill">${it.icon}${it.name}</span>`).join('')}</div>`
+      const rk = GameEngine.getOfficerRank(o);
+      const bonds = GameEngine.getOfficerBonds(state, o.id);
+      const tHtml = (eff.items.length > 0 || bonds.length > 0)
+        ? `<div class="treasure-row">
+            ${eff.items.map(it => `<span class="treasure-pill">${it.icon}${it.name}</span>`).join('')}
+            ${bonds.slice(0, 2).map(b => `<span class="bond-pill">${b.type === 'marriage' ? '💞' : '🤝'}${b.label}:${b.partnerName}</span>`).join('')}
+          </div>`
         : '';
       return `
         <div class="officer-row clickable ${isPlayerCity && o.acted ? 'acted' : ''}" data-bio-oid="${o.id}">
           ${PortraitKit.renderPortraitHtml(o, 'sm')}
           <div class="officer-info">
             <div class="officer-name-line">
+              ${rk.id !== 'none' ? `<span class="rank-pill">${rk.name}</span>` : ''}
               <span>${o.name}</span>
               <span class="skill-pill" title="${sk.desc}">${sk.name}</span>
               <span style="font-size:11px;color:#7b6650;">${tr.icon}${tr.name}</span>
@@ -1263,6 +1314,7 @@
     const maxSend = Math.max(500, fromCity.troops - 300);
     const defaultSend = Math.min(maxSend, Math.max(500, Math.round(maxSend * 0.8 / 100) * 100));
     let selectedTroopType = readyOffs[0].troop || 'cavalry';
+    let selectedFormation = 'yulin';
     const isWinter = state.month === 12 || state.month <= 2;
 
     const html = `
@@ -1278,6 +1330,7 @@
 
       <div class="form-group">
         <label>二、挑選領軍武將（第一位為主將，最多共選 3 位）</label>
+        <div id="march-bond-hint" class="hidden" style="margin-bottom:6px;padding:6px 10px;border-radius:6px;background:#fde8ef;border:1px solid #e69cb5;color:#991f4b;font-size:13px;font-weight:700;"></div>
         <div class="selectable-list" style="max-height:145px;">
           ${readyOffs.map((o, idx) => `
             <label class="selectable-item">
@@ -1304,8 +1357,20 @@
       </div>
 
       <div class="form-group">
+        <label>四、選擇古代兵法陣型</label>
+        <div class="form-grid-2" id="march-form-group">
+          ${Object.values(GameData.FORMATIONS).map(f => `
+            <button type="button" class="troop-option ${f.id === selectedFormation ? 'selected' : ''}" data-fm="${f.id}">
+              <strong>${f.icon} ${f.name}</strong>
+              <span>${f.desc}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="form-group">
         <label>
-          四、出征兵力：<strong id="march-troops-val">${defaultSend.toLocaleString()}</strong> 人　
+          五、出征兵力：<strong id="march-troops-val">${defaultSend.toLocaleString()}</strong> 人　
           ｜ 預計耗糧：<strong id="march-food-val" style="color:#a82820;">0</strong>（城中現有 ${fromCity.food.toLocaleString()} 糧${isWinter ? '・冬季多耗30%' : ''}）
         </label>
         <div class="range-row">
@@ -1335,14 +1400,14 @@
           const sendTroops = parseInt(document.getElementById('march-troops').value, 10);
           const foodCost = calcFoodCost(sendTroops, pickedIds);
           if (fromCity.food < foodCost) {
-            showToast(`糧草不足！出征需 ${foodCost} 糧，請調低兵力或先開墾籌糧。`);
+            showToast(`糧草不足！出征需 ${foodCost} 糧，請調低兵力或先到「糧商貿易」買糧。`);
             return;
           }
 
           closeModal();
           SoundFX.drum();
           const mainName = state.officers[pickedIds[0]]?.name || '大軍';
-          showToast(`${mainName} 率領 ${sendTroops.toLocaleString()} 大軍從 ${fromCity.name} 開赴 ${targetCity.name}！`, 2500);
+          showToast(`${mainName} 布下「${GameData.FORMATIONS[selectedFormation].name}」率 ${sendTroops.toLocaleString()} 大軍開赴 ${targetCity.name}！`, 2500);
 
           MapView.animateMarch(fromCity, targetCity, state.factions[state.playerFaction].color, `${mainName}軍`, () => {
             const battle = GameEngine.createBattle(state, {
@@ -1352,6 +1417,7 @@
               attackerOfficerIds: pickedIds,
               attackerTroops: sendTroops,
               attackerTroopType: selectedTroopType,
+              attackerFormation: selectedFormation,
               foodCost
             });
             openBattleScreen(battle);
@@ -1371,6 +1437,17 @@
       const ids = Array.from(document.querySelectorAll('.march-off-chk:checked')).map(x => x.value);
       document.getElementById('march-troops-val').textContent = troops.toLocaleString();
       document.getElementById('march-food-val').textContent = calcFoodCost(troops, ids).toLocaleString();
+      const pickedObjs = ids.map(id => state.officers[id]).filter(Boolean);
+      const bond = GameEngine.findBondInArmy(state, pickedObjs);
+      const bh = document.getElementById('march-bond-hint');
+      if (bh) {
+        if (bond) {
+          bh.textContent = `✨ 羈絆發動！【${bond.a.name}】與【${bond.b.name}】（${bond.label}）同場作戰，將觸發 1.55 倍連攜合擊暴擊！`;
+          bh.classList.remove('hidden');
+        } else {
+          bh.classList.add('hidden');
+        }
+      }
     }
 
     document.getElementById('march-troops').addEventListener('input', refreshFoodDisplay);
@@ -1386,6 +1463,13 @@
         document.querySelectorAll('#march-troop-group .troop-option').forEach(x => x.classList.remove('selected'));
         b.classList.add('selected');
         selectedTroopType = b.dataset.tt;
+      });
+    });
+    document.querySelectorAll('#march-form-group .troop-option').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#march-form-group .troop-option').forEach(x => x.classList.remove('selected'));
+        b.classList.add('selected');
+        selectedFormation = b.dataset.fm;
       });
     });
     refreshFoodDisplay();
@@ -1418,16 +1502,22 @@
     const pFaction = state.factions[pSide.factionId];
     const eFaction = state.factions[eSide.factionId];
 
+    const pForm = GameData.FORMATIONS[pSide.formation] || GameData.FORMATIONS.yulin;
+    const eForm = GameData.FORMATIONS[eSide.formation] || GameData.FORMATIONS.yulin;
+
     document.getElementById('bl-portrait').innerHTML = PortraitKit.renderPortraitHtml(pSide.officers[0], 'md');
     document.getElementById('bl-flag').style.background = pFaction.color;
     document.getElementById('bl-faction-name').textContent = `${pFaction.name}（我軍）`;
     document.getElementById('bl-generals').textContent = `領軍：${pSide.officers.map(o => o.name).join('、')}`;
-    document.getElementById('bl-troop-type').textContent = `${GameData.TROOP_TYPES[pSide.troopType].icon} ${GameData.TROOP_TYPES[pSide.troopType].name}`;
+    document.getElementById('bl-troop-type').textContent = `${GameData.TROOP_TYPES[pSide.troopType].icon}${GameData.TROOP_TYPES[pSide.troopType].name}・${pForm.name}`;
     document.getElementById('bl-skills').innerHTML = pSide.officers.map(o => `<span class="skill-pill">${o.name}:${GameData.SKILLS[o.skill].name}</span>`).join('');
     document.getElementById('bl-troops-text').textContent = `${pSide.troops.toLocaleString()} / ${pSide.maxTroops.toLocaleString()}`;
     document.getElementById('bl-troops-bar').style.width = `${Math.max(0, Math.min(100, (pSide.troops / pSide.maxTroops) * 100))}%`;
     document.getElementById('bl-morale-text').textContent = pSide.morale;
     document.getElementById('bl-morale-bar').style.width = `${pSide.morale}%`;
+    const rageVal = pSide.rage || 0;
+    document.getElementById('bl-rage-text').textContent = `${rageVal}/100`;
+    document.getElementById('bl-rage-bar').style.width = `${rageVal}%`;
     document.getElementById('bl-def-group').classList.toggle('hidden', b.isPlayerAttacking);
     document.getElementById('bl-def-text').textContent = pSide.defense;
     document.getElementById('bl-def-bar').style.width = `${Math.min(100, pSide.defense / 2)}%`;
@@ -1436,7 +1526,7 @@
     document.getElementById('br-flag').style.background = eFaction.color;
     document.getElementById('br-faction-name').textContent = `${eFaction.name}（敵軍）`;
     document.getElementById('br-generals').textContent = `領軍：${eSide.officers.map(o => o.name).join('、')}`;
-    document.getElementById('br-troop-type').textContent = `${GameData.TROOP_TYPES[eSide.troopType].icon} ${GameData.TROOP_TYPES[eSide.troopType].name}`;
+    document.getElementById('br-troop-type').textContent = `${GameData.TROOP_TYPES[eSide.troopType].icon}${GameData.TROOP_TYPES[eSide.troopType].name}・${eForm.name}`;
     document.getElementById('br-skills').innerHTML = eSide.officers.map(o => `<span class="skill-pill">${o.name}:${GameData.SKILLS[o.skill].name}</span>`).join('');
     document.getElementById('br-troops-text').textContent = `${eSide.troops.toLocaleString()} / ${eSide.maxTroops.toLocaleString()}`;
     document.getElementById('br-troops-bar').style.width = `${Math.max(0, Math.min(100, (eSide.troops / eSide.maxTroops) * 100))}%`;
@@ -1451,8 +1541,12 @@
     logBox.scrollTop = logBox.scrollHeight;
 
     document.getElementById('btn-battle-duel').disabled = b.duelUsed || b.finished;
+    document.getElementById('btn-battle-ult').disabled = rageVal < 100 || b.finished;
+    const mainHero = pSide.officers[0];
+    const ultMeta = (GameData.ULTIMATES || {})[mainHero?.id];
+    document.querySelector('#btn-battle-ult strong').textContent = ultMeta ? `🐉 ${ultMeta.name}` : '🐉 無雙大絕招';
     document.getElementById('btn-battle-retreat').disabled = !b.isPlayerAttacking || b.finished;
-    document.getElementById('battle-status-hint').textContent = b.duelUsed ? '本場已完成單挑' : '可隨時叫陣單挑逆轉士氣！';
+    document.getElementById('battle-status-hint').textContent = rageVal >= 100 ? '🔥 戰意已滿！快點「無雙大絕招」秒殺敵陣！' : b.duelUsed ? '本場已完成單挑' : '可隨時叫陣單挑逆轉士氣！';
   }
 
   function handleBattleCommand(cmd) {
@@ -1466,13 +1560,15 @@
       return;
     }
 
-    if (cmd === 'charge') SoundFX.clash();
+    if (cmd === 'ultimate') SoundFX.ult();
+    else if (cmd === 'charge') SoundFX.clash();
     else if (cmd === 'volley') SoundFX.arrow();
     else if (cmd === 'fire') SoundFX.fire();
     else if (cmd === 'rally' || cmd === 'defend') SoundFX.drum();
     else if (cmd === 'retreat') SoundFX.defeat();
 
     const fxLabel = {
+      ultimate: '🐉 無雙大絕招爆發！！',
       charge: '⚔️ 全軍突擊！',
       volley: '🏹 萬箭齊發！',
       fire: '🔥 烈焰火攻！',
@@ -1484,7 +1580,18 @@
 
     GameEngine.executeBattleCommand(state, activeBattle, cmd);
     renderBattleUI();
-    if (cmd === 'charge' || cmd === 'volley' || cmd === 'fire') {
+
+    if (cmd === 'ultimate' && activeBattle.lastUltimate) {
+      const u = activeBattle.lastUltimate;
+      const ub = document.getElementById('ult-banner');
+      document.getElementById('ult-banner-hero').textContent = `${u.heroName}・無雙發動`;
+      document.getElementById('ult-banner-name').textContent = `${u.ultName}！`;
+      document.getElementById('ult-banner-quote').textContent = `${u.quote}（敵軍重創 -${u.dmg.toLocaleString()} 兵！）`;
+      ub.classList.remove('hidden');
+      setTimeout(() => ub.classList.add('hidden'), 1500);
+    }
+
+    if (cmd === 'ultimate' || cmd === 'charge' || cmd === 'volley' || cmd === 'fire') {
       const rightCard = document.getElementById('battle-right-card');
       const leftCard = document.getElementById('battle-left-card');
       [rightCard, leftCard].forEach(c => {
@@ -2225,6 +2332,243 @@
     renderGovList();
   }
 
+  // ==================== 3.0 四大全新視窗：城池建築、糧商貿易、封官結義、英雄榜 ====================
+  function openBuildingModal(city, readyOffs) {
+    const built = GameEngine.getCityBuildings(city);
+    const maxB = GameEngine.getMaxBuildings(city);
+    const sortedOffs = [...readyOffs].sort((a, b) => b.pol - a.pol);
+
+    const html = `
+      <div class="info-notice" style="margin-bottom:10px;">
+        <strong>${city.name}（${city.tier}）</strong>最多可建 <strong>${maxB} 座</strong> 特色建築（目前已建 ${built.length}/${maxB}，金錢 ${city.gold.toLocaleString()}）。
+      </div>
+      ${sortedOffs.length > 0 ? `
+        <div class="form-group">
+          <label>指派督造武將（花費 1 次武將行動並獲 +18 功勳）：</label>
+          <select id="bldg-exec" class="form-select">
+            ${sortedOffs.map(o => `<option value="${o.id}">${o.name}（政治 ${o.pol}・功勳 ${o.merit || 0}）</option>`).join('')}
+          </select>
+        </div>
+      ` : '<div class="info-notice" style="color:#a82820;margin-bottom:10px;">本城目前無待命武將，下回合即可動工興建！</div>'}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${Object.values(GameData.BUILDINGS).map(b => {
+          const isBuilt = built.includes(b.id);
+          const disabled = isBuilt || built.length >= maxB || sortedOffs.length === 0 || city.gold < b.cost;
+          return `
+            <div class="treasure-card" style="${isBuilt ? 'background:#eaf7ef;border-color:#2e6b4f;' : ''}">
+              <div style="display:flex;align-items:center;gap:10px;flex:1;">
+                <div class="treasure-icon-box">${b.icon}</div>
+                <div>
+                  <strong style="font-size:15px;">${b.name}</strong>
+                  ${isBuilt ? '<span class="ally-badge">已建成</span>' : `<span style="font-size:12.5px;color:#a82820;font-weight:700;margin-left:6px;">${b.cost} 金</span>`}
+                  <div style="font-size:12.5px;color:#5a4632;margin-top:2px;">${b.desc}</div>
+                </div>
+              </div>
+              <button class="btn-primary btn-mini" data-build-id="${b.id}" ${disabled ? 'disabled' : ''}>${isBuilt ? '已落成' : '動工'}</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    openModal(`🏗️ ${city.name}・城池特色設施`, html, [{ text: '關閉', cls: 'btn-secondary', onClick: closeModal }], { wide: true });
+
+    document.querySelectorAll('[data-build-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const oid = document.getElementById('bldg-exec')?.value;
+        const res = GameEngine.buildFacility(state, city.id, oid, btn.dataset.buildId);
+        if (res.ok) SoundFX.domestic();
+        showToast(res.msg, 4200);
+        renderAll();
+        openBuildingModal(state.cities[city.id], GameEngine.getReadyOfficers(state, city.id));
+      });
+    });
+  }
+
+  function openGrainTradeModal(city) {
+    const p = GameEngine.getGrainPrice(state);
+    const html = `
+      <div class="rate-preview-box">
+        <div>
+          <strong>本月糧商市場行情</strong>
+          <div class="rate-reasons">${p.trend}</div>
+        </div>
+        <div style="text-align:right;font-size:13px;">
+          <div>買進價：<strong style="color:#a82820;font-size:16px;">${p.buyPrice} 金</strong> / 100糧</div>
+          <div>賣出價：<strong style="color:#1e6e3e;font-size:16px;">${p.sellPrice} 金</strong> / 100糧</div>
+        </div>
+      </div>
+      <div class="info-notice" style="margin-bottom:10px;">
+        <strong>${city.name}</strong> 現有：💰 金錢 <strong>${city.gold.toLocaleString()}</strong> ｜ 🌾 糧草 <strong>${city.food.toLocaleString()}</strong>（免消耗武將行動次數！）
+      </div>
+      <div class="trade-btn-grid">
+        <button class="btn-primary" data-trade="buy" data-amt="500">買進 500 糧（花 ${p.buyPrice * 5} 金）</button>
+        <button class="btn-primary" data-trade="buy" data-amt="1500">買進 1,500 糧（花 ${p.buyPrice * 15} 金）</button>
+        <button class="btn-secondary" data-trade="sell" data-amt="500">賣出 500 糧（賺 ${p.sellPrice * 5} 金）</button>
+        <button class="btn-secondary" data-trade="sell" data-amt="1500">賣出 1,500 糧（賺 ${p.sellPrice * 15} 金）</button>
+      </div>
+    `;
+    openModal(`⚖️ ${city.name}・糧商市場`, html, [{ text: '離開市場', cls: 'btn-outline', onClick: closeModal }]);
+
+    document.querySelectorAll('[data-trade]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = GameEngine.tradeGrain(state, city.id, btn.dataset.trade, parseInt(btn.dataset.amt, 10));
+        if (res.ok) SoundFX.domestic();
+        showToast(res.msg);
+        renderAll();
+        openGrainTradeModal(state.cities[city.id]);
+      });
+    });
+  }
+
+  function openCourtModal(city) {
+    const myOffs = GameEngine.getFactionOfficers(state, state.playerFaction).sort((a, b) => (b.merit || 0) - (a.merit || 0));
+    const bonds = GameEngine.ensureBonds(state).filter(b => state.officers[b.a]?.factionId === state.playerFaction && state.officers[b.b]?.factionId === state.playerFaction);
+
+    const html = `
+      <h4 style="color:#a82820;margin-bottom:8px;">一、官職冊封（功勳達標即可封官，大幅提高帶兵與計策威力！）</h4>
+      <div class="form-group">
+        <label>選擇受封武將：</label>
+        <select id="court-off" class="form-select">
+          ${myOffs.map(o => `<option value="${o.id}">${o.name}（現任：${GameEngine.getOfficerRank(o).name}・功勳 ${o.merit || 0}）</option>`).join('')}
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px;">
+        ${GameData.RANKS.slice(1).map(r => `
+          <div class="treasure-card" style="margin:0;padding:8px 11px;">
+            <div>
+              <strong>${r.name}</strong>${r.unique ? ' <span class="rarity-tag rarity-神品">唯一</span>' : ''}
+              <span style="font-size:12px;color:#7b6650;margin-left:6px;">需功勳 ${r.meritReq}・${r.cost} 金</span>
+              <div style="font-size:12px;color:#5a4632;">${r.desc}</div>
+            </div>
+            <button class="btn-primary btn-mini" data-grant-rank="${r.id}">冊封</button>
+          </div>
+        `).join('')}
+      </div>
+
+      <h4 style="color:#a82820;margin-bottom:8px;">二、結拜義兄弟／賜婚聯姻（花 300 金，同場作戰觸發 1.55 倍連攜合擊！）</h4>
+      <div class="stat-slider-grid" style="margin-bottom:8px;">
+        <select id="bond-o1" class="form-select">${myOffs.map(o => `<option value="${o.id}">${o.name}</option>`).join('')}</select>
+        <select id="bond-o2" class="form-select">${myOffs.map((o, i) => `<option value="${o.id}" ${i === 1 ? 'selected' : ''}>${o.name}</option>`).join('')}</select>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="btn-secondary" style="flex:1;" id="btn-do-sworn">🤝 舉行桃園結義（300 金）</button>
+        <button class="btn-primary" style="flex:1;" id="btn-do-marry">💞 舉行賜婚聯姻（300 金）</button>
+      </div>
+      <div class="info-notice">
+        <strong>我方目前羈絆（${bonds.length} 組）：</strong>
+        ${bonds.length > 0 ? bonds.map(b => `<span class="bond-pill" style="margin:2px;">${b.type === 'marriage' ? '💞' : '🤝'}${state.officers[b.a].name}＆${state.officers[b.b].name}（${b.label}）</span>`).join('') : '尚未締結羈絆'}
+      </div>
+    `;
+
+    openModal(`🏮 朝廷封官與結義大典（${city.name} 金 ${city.gold.toLocaleString()}）`, html, [{ text: '關閉', cls: 'btn-secondary', onClick: closeModal }], { wide: true });
+
+    document.querySelectorAll('[data-grant-rank]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const oid = document.getElementById('court-off').value;
+        const res = GameEngine.grantRank(state, city.id, oid, btn.dataset.grantRank);
+        if (res.ok) SoundFX.victory();
+        showToast(res.msg, 4200);
+        renderAll();
+        openCourtModal(state.cities[city.id]);
+      });
+    });
+
+    document.getElementById('btn-do-sworn').addEventListener('click', () => {
+      const res = GameEngine.createBond(state, city.id, document.getElementById('bond-o1').value, document.getElementById('bond-o2').value, 'sworn');
+      if (res.ok) SoundFX.recruit();
+      showToast(res.msg, 4200);
+      renderAll();
+      openCourtModal(state.cities[city.id]);
+    });
+
+    document.getElementById('btn-do-marry').addEventListener('click', () => {
+      const res = GameEngine.createBond(state, city.id, document.getElementById('bond-o1').value, document.getElementById('bond-o2').value, 'marriage');
+      if (res.ok) SoundFX.recruit();
+      showToast(res.msg, 4200);
+      renderAll();
+      openCourtModal(state.cities[city.id]);
+    });
+  }
+
+  function openRankingsModal(activeSub = 'factions') {
+    const rk = GameEngine.getRankings(state);
+    const html = `
+      <div class="rank-tabs">
+        <button class="rank-tab-btn ${activeSub === 'factions' ? 'active' : ''}" data-rsub="factions">勢力排名</button>
+        <button class="rank-tab-btn ${activeSub === 'war' ? 'active' : ''}" data-rsub="war">武力十傑</button>
+        <button class="rank-tab-btn ${activeSub === 'int' ? 'active' : ''}" data-rsub="int">智力十傑</button>
+        <button class="rank-tab-btn ${activeSub === 'merit' ? 'active' : ''}" data-rsub="merit">戰功英雄</button>
+      </div>
+      <div id="rankings-body" style="max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+    `;
+
+    openModal('🏆 天下大勢與英雄排行榜', html, [{ text: '關閉', cls: 'btn-secondary', onClick: closeModal }], { wide: true });
+
+    const body = document.getElementById('rankings-body');
+    if (activeSub === 'factions') {
+      const maxScore = Math.max(1, rk.factionRank[0]?.score || 1);
+      body.innerHTML = rk.factionRank.map((f, idx) => {
+        const leader = state.officers[f.leaderId];
+        return `
+          <div class="officer-row">
+            <div class="rank-num ${idx === 0 ? 'top1' : idx === 1 ? 'top2' : idx === 2 ? 'top3' : ''}">${idx + 1}</div>
+            ${PortraitKit.renderPortraitHtml(leader, 'xs')}
+            <div class="officer-info">
+              <div class="officer-name-line">
+                <span class="flag-dot" style="background:${f.color}"></span>
+                <strong>${f.name}${f.id === state.playerFaction ? '（你）' : ''}</strong>
+                <span style="margin-left:auto;font-size:12.5px;color:#a82820;font-weight:700;">國力 ${f.score.toLocaleString()}</span>
+              </div>
+              <div class="officer-stats-line">
+                <span>🏯 ${f.cities} 城</span><span>⚔️ ${f.officers} 將</span><span>🛡️ ${f.troops.toLocaleString()} 兵</span><span>👑 名聲 ${f.reputation}</span>
+              </div>
+              <div class="metric-mini-bar"><div class="mm-fill mm-comm" style="width:${Math.round((f.score / maxScore) * 100)}%"></div></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    } else {
+      const list = activeSub === 'war' ? rk.topWar : activeSub === 'int' ? rk.topInt : rk.topMerit;
+      const metricLabel = activeSub === 'war' ? '武力' : activeSub === 'int' ? '智力' : '戰功';
+      body.innerHTML = list.map((o, idx) => {
+        const val = activeSub === 'war' ? o.eff.war : activeSub === 'int' ? o.eff.int : (o.merit || 0);
+        return `
+          <div class="officer-row clickable" data-rk-oid="${o.id}">
+            <div class="rank-num ${idx === 0 ? 'top1' : idx === 1 ? 'top2' : idx === 2 ? 'top3' : ''}">${idx + 1}</div>
+            ${PortraitKit.renderPortraitHtml(o, 'xs')}
+            <div class="officer-info">
+              <div class="officer-name-line">
+                ${o.rank.id !== 'none' ? `<span class="rank-pill">${o.rank.name}</span>` : ''}
+                <strong>${o.name}</strong>
+                <span class="skill-pill">${GameData.SKILLS[o.skill].name}</span>
+                <span style="margin-left:auto;font-size:14px;color:#a82820;font-weight:700;">${metricLabel} ${val}</span>
+              </div>
+              <div class="officer-stats-line">
+                <span>所屬：${o.factionName}</span>
+                <span>統${o.eff.lea} 武${o.eff.war} 智${o.eff.int}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      body.querySelectorAll('[data-rk-oid]').forEach(el => {
+        el.addEventListener('click', () => {
+          SoundFX.click();
+          openOfficerBioModal(el.dataset.rkOid);
+        });
+      });
+    }
+
+    document.querySelectorAll('[data-rsub]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        openRankingsModal(btn.dataset.rsub);
+      });
+    });
+  }
+
   // ==================== 綁定全畫面事件 ====================
   function bindEvents() {
     document.getElementById('btn-new-game').addEventListener('click', () => {
@@ -2288,6 +2632,7 @@
     });
 
     document.getElementById('btn-treasury').addEventListener('click', () => { SoundFX.click(); openTreasuryModal(); });
+    document.getElementById('btn-rankings').addEventListener('click', () => { SoundFX.click(); openRankingsModal('factions'); });
     document.getElementById('btn-diplomacy').addEventListener('click', () => { SoundFX.click(); openDiplomacyModal(); });
     document.getElementById('btn-encyclopedia').addEventListener('click', () => { SoundFX.click(); openEncyclopediaModal(); });
     document.getElementById('btn-chronicle').addEventListener('click', () => { SoundFX.click(); openChronicleModal(); });
