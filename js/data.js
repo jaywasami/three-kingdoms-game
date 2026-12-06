@@ -917,6 +917,183 @@ window.GameData = (function () {
           }
         }
       ]
+    },
+    // ===== 新增歷史事件（只在符合歷史情境時發生） =====
+    {
+      id: 'ev_zhujiu',
+      title: '煮酒論英雄',
+      minTurn: 3,
+      condition: (state, api) => ['caocao', 'liubei'].includes(state.playerFaction) && api.factionAlive('caocao') && api.factionAlive('liubei') && api.isMine('caocao') !== api.isMine('liubei') && (api.isMine('caocao') || api.isMine('liubei')),
+      text: '青梅煮酒，曹操與劉備對坐論天下英雄。曹操以手指劉備，再指自己說：「今天下英雄，唯使君與操耳！」話音剛落，天邊一聲驚雷……',
+      choices: [
+        { label: '韜光養晦，深藏不露', desc: '主城金錢 +300、所有武將忠誠 +5', effect: (state, api) => {
+          const cap = api.getCapital(state.playerFaction); if (cap) cap.gold += 300;
+          api.getFactionOfficers(state.playerFaction).forEach(o => { o.loyalty = Math.min(100, o.loyalty + 5); });
+          return '主公不露鋒芒，暗中積蓄實力（金錢 +300、武將忠誠 +5）。';
+        } },
+        { label: '豪氣干雲，當仁不讓', desc: '名聲 +12、所有城池士氣 +6', effect: (state, api) => {
+          state.factions[state.playerFaction].reputation += 12;
+          api.getFactionCities(state.playerFaction).forEach(c => { c.morale = Math.min(100, c.morale + 6); });
+          return '英雄之名響徹天下（名聲 +12、士氣 +6）！';
+        } }
+      ]
+    },
+    {
+      id: 'ev_guandu',
+      title: '官渡之戰・奇襲烏巢',
+      minTurn: 4,
+      condition: (state, api) => state.year >= 199 && api.factionAlive('caocao') && api.factionAlive('yuanshao') && (state.playerFaction === 'caocao' || state.playerFaction === 'yuanshao'),
+      text: '曹、袁兩軍在官渡對峙數月，雙方糧草都快見底。探子回報：敵軍的大批糧草囤積在烏巢，守備鬆散！',
+      choices: [
+        { label: '親率輕騎奇襲烏巢（300 金）', desc: '敵方主城糧草 -60%、我方全軍士氣 +12', effect: (state, api) => {
+          const cap = api.getCapital(state.playerFaction);
+          if (!cap || cap.gold < 300) return '軍資不足，未能成行……';
+          cap.gold -= 300;
+          const foe = state.playerFaction === 'caocao' ? 'yuanshao' : 'caocao';
+          const fc = api.getCapital(foe);
+          let lost = 0;
+          if (fc) { lost = Math.round(fc.food * 0.6); fc.food -= lost; fc.morale = Math.max(20, fc.morale - 15); }
+          api.getFactionCities(state.playerFaction).forEach(c => { c.morale = Math.min(100, c.morale + 12); });
+          return `奇襲烏巢大獲全勝！${fc ? `敵軍【${fc.name}】糧草被燒 ${lost.toLocaleString()}、士氣大跌；` : ''}我軍士氣 +12！`;
+        } },
+        { label: '堅壁清野，以逸待勞', desc: '我方所有邊境城池城防 +15', effect: (state, api) => {
+          api.getFactionCities(state.playerFaction).forEach(c => { if (api.isFrontier(c)) c.defense += 15; });
+          return '全線加固城防（邊境城池城防 +15），靜待敵軍糧盡自退。';
+        } }
+      ]
+    },
+    {
+      id: 'ev_danji',
+      title: '長坂坡・單騎救主',
+      minTurn: 5,
+      condition: (state, api) => api.isMine('zhaoyun') && state.year >= 200,
+      text: '亂軍之中，趙雲單槍匹馬七進七出，懷抱幼主殺出重圍，渾身浴血卻毫髮無傷地回到營中！',
+      choices: [
+        { label: '重賞子龍', desc: '趙雲忠誠 100、功勳 +50、武力 +2', effect: (state) => {
+          const z = state.officers.zhaoyun; z.loyalty = 100; z.merit = (z.merit || 0) + 50; z.war = Math.min(100, z.war + 2);
+          return '趙雲感激涕零，誓死效忠（忠誠 100、武力 +2）！';
+        } },
+        { label: '傳頌天下，激勵三軍', desc: '名聲 +12、所有城池士氣 +8', effect: (state, api) => {
+          state.factions[state.playerFaction].reputation += 12;
+          api.getFactionCities(state.playerFaction).forEach(c => { c.morale = Math.min(100, c.morale + 8); });
+          return '「常山趙子龍」之名傳遍天下，三軍士氣大振！';
+        } }
+      ]
+    },
+    {
+      id: 'ev_caochuan',
+      title: '草船借箭',
+      minTurn: 5,
+      condition: (state, api) => api.isMine('zhugeliang') && api.hasEnemyNeighbor(),
+      text: '大霧瀰漫江面，諸葛亮命二十艘草船擂鼓進逼敵寨。敵軍不敢出戰，只能萬箭齊發——天亮時，草船上已插滿十萬枝箭！',
+      choices: [
+        { label: '收箭充實軍備', desc: '主城兵力 +1000、所有城池士氣 +6', effect: (state, api) => {
+          const cap = api.getCapital(state.playerFaction); if (cap) cap.troops += 1000;
+          api.getFactionCities(state.playerFaction).forEach(c => { c.morale = Math.min(100, c.morale + 6); });
+          return '十萬枝箭入庫，弓弩手如虎添翼（主城兵力 +1000、士氣 +6）！';
+        } }
+      ]
+    },
+    {
+      id: 'ev_kurou',
+      title: '苦肉計',
+      minTurn: 6,
+      condition: (state, api) => api.isMine('huanggai') && api.isMine('zhouyu') && api.hasEnemyNeighbor(),
+      text: '老將黃蓋主動請命：「願受一頓軍棍，再假意投降敵軍，伺機裡應外合！」周瑜沉吟良久……',
+      choices: [
+        { label: '依計行事', desc: '相鄰一座敵城被安插內應（3 個月內攻城時城防減半）', effect: (state, api) => {
+          const t = api.randomEnemyNeighbor();
+          const h = state.officers.huanggai; h.loyalty = 100; h.merit = (h.merit || 0) + 40;
+          if (!t) return '敵軍已退，苦肉計未能施行，但黃蓋的忠心令全軍動容。';
+          t.sabotagedBy = state.playerFaction; t.sabotageTurns = 3;
+          return `苦肉計奏效！黃蓋「投降」後潛伏在【${t.name}】，3 個月內攻城將有內應開門！`;
+        } },
+        { label: '不忍老將受苦', desc: '黃蓋忠誠 100、名聲 +5', effect: (state) => {
+          state.officers.huanggai.loyalty = 100; state.factions[state.playerFaction].reputation += 5;
+          return '主公體恤老將，黃蓋感動不已（忠誠 100、名聲 +5）。';
+        } }
+      ]
+    },
+    {
+      id: 'ev_qiqin',
+      title: '七擒孟獲',
+      minTurn: 6,
+      condition: (state, api) => {
+        const m = state.officers.menghuo;
+        return m && !api.isGone(m) && m.factionId !== state.playerFaction && m.factionId !== '__prison__' && (api.ownsCity('chengdu') || api.ownsCity('jiangzhou'));
+      },
+      text: '南中蠻王孟獲起兵作亂。軍師進言：「攻心為上，攻城為下。若能七擒七縱，必能使南蠻永不再反！」',
+      choices: [
+        { label: '七擒七縱，以德服人（500 金）', desc: '孟獲與祝融歸順我方、名聲 +10', effect: (state, api) => {
+          const cap = api.getCapital(state.playerFaction);
+          if (!cap || cap.gold < 500) return '軍資不足，南征只得暫緩……';
+          cap.gold -= 500;
+          const joined = [];
+          ['menghuo', 'zhurong'].forEach(id => {
+            const o = state.officers[id];
+            if (o && !api.isGone(o) && o.factionId !== '__prison__') { o.factionId = state.playerFaction; o.cityId = cap.id; o.loyalty = 95; joined.push(o.name); }
+          });
+          state.factions[state.playerFaction].reputation += 10;
+          return `孟獲心悅誠服：「丞相天威，南人不復反矣！」${joined.join('、')} 歸順我方（名聲 +10）！`;
+        } },
+        { label: '一舉平定，收繳財寶', desc: '主城金錢 +500', effect: (state, api) => {
+          const cap = api.getCapital(state.playerFaction); if (cap) cap.gold += 500;
+          return '平定南中，收繳大批金銀（金錢 +500）。';
+        } }
+      ]
+    },
+    {
+      id: 'ev_tongque',
+      title: '銅雀台落成',
+      minTurn: 8,
+      condition: (state, api) => api.isMine('caocao') && state.factions[state.playerFaction].leaderId === 'caocao' && state.year >= 210 && api.getFactionCities(state.playerFaction).length >= 6,
+      text: '鄴城銅雀台巍峨落成，雕樑畫棟、氣勢恢宏。文武百官齊聚台上，曹植即席揮毫作《銅雀台賦》，滿座喝采！',
+      choices: [
+        { label: '大宴群臣（400 金）', desc: '所有武將忠誠 +8', effect: (state, api) => {
+          const cap = api.getCapital(state.playerFaction); if (cap) cap.gold = Math.max(0, cap.gold - 400);
+          api.getFactionOfficers(state.playerFaction).forEach(o => { o.loyalty = Math.min(100, o.loyalty + 8); });
+          return '銅雀台上君臣同歡，武將忠誠 +8！';
+        } },
+        { label: '藉機招賢納士', desc: '名聲 +10', effect: (state) => { state.factions[state.playerFaction].reputation += 10; return '天下賢才聞風而來（名聲 +10）！'; } }
+      ]
+    },
+    {
+      id: 'ev_baidi',
+      title: '白帝城託孤',
+      minTurn: 4,
+      condition: (state) => { const l = state.officers[state.factions[state.playerFaction]?.leaderId]; return !!(l && l.ill); },
+      text: '主公病重，自知時日無多，召集重臣到床前，含淚託付後事：「望諸君同心協力，輔佐新主，共成大業……」',
+      choices: [
+        { label: '託孤重臣', desc: '所有武將忠誠 +12、名聲 +5', effect: (state, api) => {
+          api.getFactionOfficers(state.playerFaction).forEach(o => { o.loyalty = Math.min(100, o.loyalty + 12); });
+          state.factions[state.playerFaction].reputation += 5;
+          return '群臣跪地泣拜，誓言輔佐新主（武將忠誠 +12）。';
+        } }
+      ]
+    },
+    {
+      id: 'ev_chushi',
+      title: '出師表',
+      minTurn: 10,
+      condition: (state, api) => api.isMine('zhugeliang') && state.year >= 220 && api.getFactionCities(state.playerFaction).length >= 3,
+      text: '諸葛亮上表：「臣本布衣，躬耕於南陽……今當遠離，臨表涕零，不知所言。」字字泣血，聞者無不動容。',
+      choices: [
+        { label: '准奏，興師北伐', desc: '所有城池士氣 +15', effect: (state, api) => { api.getFactionCities(state.playerFaction).forEach(c => { c.morale = Math.min(100, c.morale + 15); }); return '三軍感奮，士氣 +15！'; } },
+        { label: '休養生息，再圖後舉', desc: '所有城池農業 +10', effect: (state, api) => { api.getFactionCities(state.playerFaction).forEach(c => { c.agri += 10; }); return '暫緩北伐、勸課農桑（農業 +10）。'; } }
+      ]
+    },
+    {
+      id: 'ev_wangmei',
+      title: '望梅止渴',
+      minTurn: 3,
+      condition: (state, api) => api.isMine('caocao') && api.getFactionCities(state.playerFaction).some(c => c.troops > 3000 && c.food < c.troops * 0.12),
+      text: '大軍行進途中缺水，士兵口乾舌燥、寸步難行。曹操揚鞭一指：「前方有大片梅林，梅子又酸又甜！」士兵聽了口水直流，精神為之一振。',
+      choices: [
+        { label: '趁勢急行軍', desc: '缺糧城池糧草 +500、士氣 +10', effect: (state, api) => {
+          api.getFactionCities(state.playerFaction).filter(c => c.troops > 3000 && c.food < c.troops * 0.12).forEach(c => { c.food += 500; c.morale = Math.min(100, c.morale + 10); });
+          return '大軍一鼓作氣趕到水源與糧倉（糧草 +500、士氣 +10）！';
+        } }
+      ]
     }
   ];
 
@@ -1079,6 +1256,269 @@ window.GameData = (function () {
   };
 
   // 歷史初始羈絆（三國結義聯姻 ＋ 秦漢／唐宋／大明／大清／民國經典名將搭檔！）
+  // ==================== 天下奇聞（會反覆發生的隨機事件）：好事與壞事約各半，壞事可選擇處理方式 ====================
+  // build(state, api, city) 回傳本次事件內容；city 為隨機挑選的一座我方城池
+  const RANDOM_EVENTS = [
+    {
+      id: 'rnd_bumper', mood: 'good', months: [6, 7, 8, 9, 10],
+      build: (state, api, c) => {
+        const gain = 600 + c.agri * 6;
+        return {
+          title: '五穀豐登', text: `【${c.name}】今年風調雨順，田野一片金黃，百姓笑逐顏開！`,
+          choices: [
+            { label: '開倉收購餘糧', desc: `${c.name} 糧草 +${gain}`, effect: () => { c.food += gain; return `${c.name} 收購餘糧，糧草 +${gain}！`; } },
+            { label: '減免賦稅、與民同樂', desc: `糧草 +300、名聲 +5、${c.name} 士氣 +8`, effect: (st) => { c.food += 300; st.factions[st.playerFaction].reputation += 5; c.morale = Math.min(100, c.morale + 8); return `${c.name} 減稅同樂，百姓感恩戴德（名聲 +5、士氣 +8）！`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'rnd_caravan', mood: 'good',
+      build: (state, api, c) => {
+        const tax = 300 + c.comm * 4;
+        return {
+          title: '西域商隊到來', text: `一支滿載絲綢香料的西域商隊來到【${c.name}】，市集熱鬧非凡！`,
+          choices: [
+            { label: '課徵關稅', desc: `${c.name} 金錢 +${tax}`, effect: () => { c.gold += tax; return `向商隊課徵關稅，${c.name} 金錢 +${tax}！`; } },
+            { label: '以禮相待、廣開商路', desc: `金錢 +${Math.round(tax / 3)}、${c.name} 商業 +8`, effect: () => { c.gold += Math.round(tax / 3); c.comm += 8; return `商路大開，${c.name} 商業 +8、金錢 +${Math.round(tax / 3)}！`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'rnd_volunteers', mood: 'good',
+      build: (state, api, c) => {
+        const n = 800 + Math.round(Math.random() * 700);
+        return {
+          title: '義勇投軍', text: `【${c.name}】一帶的鄉勇聽聞主公威名，自備刀槍前來投軍！`,
+          choices: [
+            { label: '收編入伍', desc: `${c.name} 兵力 +${n}`, effect: () => { c.troops += n; return `收編鄉勇，${c.name} 兵力 +${n}！`; } },
+            { label: '遣其歸鄉務農', desc: `${c.name} 農業 +10、名聲 +3`, effect: (st) => { c.agri += 10; st.factions[st.playerFaction].reputation += 3; return `鄉勇歸鄉開墾，${c.name} 農業 +10、名聲 +3！`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'rnd_scholar', mood: 'good',
+      build: (state, api, c) => {
+        const offs = api.getCityOfficers(c.id);
+        const pick = offs.length > 0 ? offs[Math.floor(Math.random() * offs.length)] : null;
+        return {
+          title: '名士來訪', text: `一位隱居山林的名士雲遊至【${c.name}】，願意留下講學數月。`,
+          choices: [
+            { label: `重金禮聘講學（250 金）`, desc: pick ? `${pick.name} 智力 +3、政治 +2` : '名聲 +6', effect: (st) => {
+              if (c.gold < 250) { st.factions[st.playerFaction].reputation += 2; return `${c.name} 金錢不足，只能設宴送別（名聲 +2）。`; }
+              c.gold -= 250;
+              if (pick) { pick.int = Math.min(100, pick.int + 3); pick.pol = Math.min(100, pick.pol + 2); return `${pick.name} 隨名士學習，智力 +3、政治 +2！`; }
+              st.factions[st.playerFaction].reputation += 6; return '名士講學轟動一時（名聲 +6）！';
+            } },
+            { label: '設宴款待', desc: '名聲 +4', effect: (st) => { st.factions[st.playerFaction].reputation += 4; return '主公禮賢下士之名傳開（名聲 +4）！'; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'rnd_omen', mood: 'good',
+      build: (state, api, c) => ({
+        title: '祥瑞現世', text: `【${c.name}】郊外有人目睹鳳凰棲於梧桐，百姓都說這是天命所歸的吉兆！`,
+        choices: [
+          { label: '昭告天下', desc: '名聲 +8、我方所有城池士氣 +5', effect: (st) => {
+            st.factions[st.playerFaction].reputation += 8;
+            api.getFactionCities(st.playerFaction).forEach(x => { x.morale = Math.min(100, x.morale + 5); });
+            return '祥瑞之說傳遍天下，名聲 +8、全軍士氣 +5！';
+          } }
+        ]
+      })
+    },
+    {
+      id: 'rnd_mine', mood: 'good',
+      build: (state, api, c) => ({
+        title: '發現鐵礦', text: `【${c.name}】附近的山裡發現了一座品質極佳的鐵礦！`,
+        choices: [
+          { label: '開採鑄造兵器', desc: `${c.name} 士氣 +12、金錢 +200`, effect: () => { c.morale = Math.min(100, c.morale + 12); c.gold += 200; return `精良兵器配發全軍，${c.name} 士氣 +12、金錢 +200！`; } },
+          { label: '用來加固城牆', desc: `${c.name} 城防 +15`, effect: () => { c.defense += 15; return `${c.name} 城牆以鐵件加固，城防 +15！`; } }
+        ]
+      })
+    },
+    {
+      id: 'rnd_drought', mood: 'bad', months: [4, 5, 6, 7, 8],
+      build: (state, api, c) => {
+        const cost = Math.round(200 + c.agri * 1.5);
+        return {
+          title: '旱災', text: `【${c.name}】已經數月滴雨未下，田地龜裂，百姓叫苦連天……`,
+          choices: [
+            { label: `開倉賑災（${cost} 金）`, desc: `糧草 -10%、名聲 +5，損失最小`, effect: (st) => {
+              if (c.gold < cost) { const lost = Math.round(c.food * 0.3); c.food -= lost; c.agri = Math.max(10, c.agri - 8); return `${c.name} 金錢不足無法賑災，糧草 -${lost}、農業 -8！`; }
+              c.gold -= cost; const lost = Math.round(c.food * 0.1); c.food -= lost; st.factions[st.playerFaction].reputation += 5;
+              return `開倉賑災安定民心：糧草 -${lost}、名聲 +5。`;
+            } },
+            { label: '不處理', desc: '糧草 -30%、農業 -8、士氣 -6', effect: () => { const lost = Math.round(c.food * 0.3); c.food -= lost; c.agri = Math.max(10, c.agri - 8); c.morale = Math.max(20, c.morale - 6); return `旱災肆虐，${c.name} 糧草 -${lost}、農業 -8、士氣 -6。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'rnd_locust', mood: 'bad', months: [6, 7, 8, 9],
+      build: (state, api, c) => ({
+        title: '蝗災', text: `鋪天蓋地的蝗蟲飛向【${c.name}】，眼看就要啃光田裡的莊稼！`,
+        choices: [
+          { label: '動員軍民撲滅蝗蟲', desc: '糧草 -10%、士氣 -5（士兵疲累）', effect: () => { const lost = Math.round(c.food * 0.1); c.food -= lost; c.morale = Math.max(20, c.morale - 5); return `軍民合力撲滅蝗蟲，糧草只損失 ${lost}（士氣 -5）。`; } },
+          { label: '不處理', desc: '糧草 -35%、農業 -6', effect: () => { const lost = Math.round(c.food * 0.35); c.food -= lost; c.agri = Math.max(10, c.agri - 6); return `蝗蟲過境寸草不留，${c.name} 糧草 -${lost}、農業 -6。`; } }
+        ]
+      })
+    },
+    {
+      id: 'rnd_plague', mood: 'bad',
+      build: (state, api, c) => {
+        const hasHuatuo = (() => { const h = state.officers.huatuo; return h && h.factionId === state.playerFaction; })();
+        const choices = [];
+        if (hasHuatuo) {
+          choices.push({ label: '請神醫華佗出手', desc: '不花錢、幾乎沒有損失', effect: () => { const lost = Math.round(c.troops * 0.01); c.troops -= lost; return `華佗妙手回春，疫情迅速平息（兵力僅 -${lost}）！`; } });
+        }
+        choices.push({ label: '請醫施藥（300 金）', desc: '兵力 -3%', effect: () => {
+          if (c.gold < 300) { const lost = Math.round(c.troops * 0.12); c.troops -= lost; c.morale = Math.max(20, c.morale - 8); return `${c.name} 金錢不足請不起大夫，兵力 -${lost}、士氣 -8！`; }
+          c.gold -= 300; const lost = Math.round(c.troops * 0.03); c.troops -= lost; return `延請名醫施藥，疫情受控（兵力 -${lost}）。`;
+        } });
+        choices.push({ label: '不處理', desc: '兵力 -12%、士氣 -8', effect: () => { const lost = Math.round(c.troops * 0.12); c.troops -= lost; c.morale = Math.max(20, c.morale - 8); return `瘟疫蔓延軍營，${c.name} 兵力 -${lost}、士氣 -8。`; } });
+        return { title: '瘟疫流行', text: `【${c.name}】軍營中爆發瘟疫，不少士兵高燒不退……`, choices };
+      }
+    },
+    {
+      id: 'rnd_bandits', mood: 'bad',
+      build: (state, api, c) => {
+        const loss = 300 + Math.round(Math.random() * 300);
+        return {
+          title: '山賊作亂', text: `一夥山賊盤據【${c.name}】城外，劫掠商旅、騷擾百姓！`,
+          choices: [
+            { label: '派兵剿匪', desc: `兵力 -約${loss}、名聲 +6、繳獲 150 金`, effect: (st) => { c.troops = Math.max(200, c.troops - loss); c.gold += 150; st.factions[st.playerFaction].reputation += 6; return `官軍出擊剿滅山賊（兵力 -${loss}），繳獲 150 金、名聲 +6！`; } },
+            { label: '花錢招安（250 金）', desc: '山賊歸順，兵力 +500', effect: () => {
+              if (c.gold < 250) { const g = Math.round(c.gold * 0.15); c.gold -= g; c.comm = Math.max(10, c.comm - 6); return `金錢不足招安失敗，山賊劫走 ${g} 金、商業 -6！`; }
+              c.gold -= 250; c.troops += 500; return '山賊受招安歸順，編入軍中（兵力 +500）！';
+            } },
+            { label: '置之不理', desc: '金錢 -15%、商業 -6', effect: () => { const g = Math.round(c.gold * 0.15); c.gold -= g; c.comm = Math.max(10, c.comm - 6); return `山賊橫行，${c.name} 金錢 -${g}、商業 -6。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'rnd_flood', mood: 'bad', months: [5, 6, 7, 8, 9],
+      build: (state, api, c) => ({
+        title: '大雨成災', text: `連日暴雨使【${c.name}】附近河水暴漲，城牆與堤防岌岌可危！`,
+        choices: [
+          { label: '搶修堤防（250 金）', desc: '城防 -5', effect: () => {
+            if (c.gold < 250) { c.defense = Math.max(5, c.defense - 20); c.agri = Math.max(10, c.agri - 10); return `金錢不足無法搶修，城防 -20、農業 -10！`; }
+            c.gold -= 250; c.defense = Math.max(5, c.defense - 5); return `連夜搶修堤防，城防僅 -5。`;
+          } },
+          { label: '不處理', desc: '城防 -20、農業 -10', effect: () => { c.defense = Math.max(5, c.defense - 20); c.agri = Math.max(10, c.agri - 10); return `洪水沖毀城牆與農田，城防 -20、農業 -10。`; } }
+        ]
+      })
+    },
+    {
+      id: 'rnd_unrest', mood: 'bad',
+      build: (state, api, c) => ({
+        title: '軍中流言', text: `【${c.name}】軍營中流傳著糧餉將被剋扣的謠言，士兵們議論紛紛。`,
+        choices: [
+          { label: '犒賞三軍（200 金）', desc: '士氣 +5', effect: () => {
+            if (c.gold < 200) { c.morale = Math.max(20, c.morale - 12); return `金錢不足無法犒賞，士氣 -12！`; }
+            c.gold -= 200; c.morale = Math.min(100, c.morale + 5); return `犒賞三軍、謠言不攻自破，士氣 +5！`;
+          } },
+          { label: '不處理', desc: '士氣 -12', effect: () => { c.morale = Math.max(20, c.morale - 12); return `謠言愈傳愈烈，${c.name} 士氣 -12。`; } }
+        ]
+      })
+    },
+    {
+      id: 'rnd_refugees', mood: 'mixed',
+      build: (state, api, c) => ({
+        title: '流民湧入', text: `北方戰亂，大批流民扶老攜幼來到【${c.name}】城外，請求收容。`,
+        choices: [
+          { label: '收容流民（花費 400 糧）', desc: '兵力 +600、農業 +8、名聲 +5', effect: (st) => {
+            if (c.food < 400) { st.factions[st.playerFaction].reputation -= 3; return `${c.name} 存糧不足，只能婉拒流民（名聲 -3）。`; }
+            c.food -= 400; c.troops += 600; c.agri += 8; st.factions[st.playerFaction].reputation += 5; return `收容流民，青壯從軍、老弱務農（兵力 +600、農業 +8、名聲 +5）！`;
+          } },
+          { label: '拒於城外', desc: '名聲 -6', effect: (st) => { st.factions[st.playerFaction].reputation -= 6; return '流民被拒於城外，主公仁德之名受損（名聲 -6）。'; } }
+        ]
+      })
+    }
+  ];
+
+  // ==================== 武將生卒年（依史書推估）：[出生年, 過世年, n=自然壽終／k=被殺戰死或卒年不詳] ====================
+  // 「k」的武將在每局遊戲中改為隨機活到 60～75 歲，避免時間一到就莫名死去
+  const OFFICER_LIFE = {
+    caocao: [155, 220, 'n'], xiahoudun: [157, 220, 'n'], xiahouyuan: [163, 219, 'k'], zhangliao: [169, 222, 'n'],
+    xuchu: [170, 230, 'n'], dianwei: [160, 197, 'k'], guojia: [170, 207, 'n'], xunyu: [163, 212, 'n'],
+    simayi: [179, 251, 'n'], jiaxu: [147, 223, 'n'], xuhuang: [169, 227, 'n'], zhanghe: [167, 231, 'k'],
+    pangde: [170, 219, 'k'], caoren: [168, 223, 'n'], chengyu: [141, 220, 'n'], yujin: [160, 221, 'n'],
+    liubei: [161, 223, 'n'], guanyu: [160, 220, 'k'], zhangfei: [165, 221, 'k'], zhugeliang: [181, 234, 'n'],
+    zhaoyun: [168, 229, 'n'], huangzhong: [148, 220, 'n'], machao: [176, 222, 'n'], weiyan: [175, 234, 'k'],
+    pangtong: [179, 214, 'k'], fazheng: [176, 220, 'n'], jiangwei: [202, 264, 'k'], xushu: [172, 234, 'n'],
+    huangyueying: [183, 240, 'n'], guanping: [178, 220, 'k'], sunce: [175, 200, 'k'], sunquan: [182, 252, 'n'],
+    zhouyu: [175, 210, 'n'], taishici: [166, 206, 'n'], ganning: [175, 220, 'n'], lumeng: [178, 220, 'n'],
+    luxun: [183, 245, 'n'], huanggai: [145, 215, 'n'], chengpu: [150, 215, 'n'], lusu: [172, 217, 'n'],
+    zhangzhao: [156, 236, 'n'], sunshangxiang: [189, 0, 'k'], zhoutai: [165, 225, 'n'], lingtong: [189, 217, 'n'],
+    daqiao: [180, 0, 'k'], xiaoqiao: [180, 0, 'k'], lubu: [161, 199, 'k'], diaochan: [175, 0, 'k'],
+    chengong: [155, 199, 'k'], gaoshun: [160, 199, 'k'], yuanshao: [154, 202, 'n'], yanliang: [160, 200, 'k'],
+    wenchou: [162, 200, 'k'], tianfeng: [150, 200, 'k'], jushou: [155, 200, 'k'], liubiao: [142, 208, 'n'],
+    wenpin: [170, 230, 'n'], huangzu: [150, 208, 'k'], caimao: [165, 0, 'k'], liuzhang: [162, 219, 'n'],
+    zhangren: [170, 214, 'k'], yanyan: [150, 0, 'k'], mateng: [156, 212, 'k'], hansui: [145, 215, 'k'],
+    madai: [180, 0, 'k'], huatuo: [145, 208, 'k'], caopi: [187, 226, 'n'], caozhi: [192, 232, 'n'],
+    dengai: [197, 264, 'k'], zhonghui: [225, 264, 'k'], zhenji: [183, 221, 'k'], yuejin: [165, 218, 'n'],
+    lidian: [174, 209, 'n'], guanxing: [200, 234, 'n'], zhangbao: [195, 229, 'n'], guanyinping: [198, 0, 'k'],
+    maliang: [187, 222, 'k'], jiangwan: [190, 246, 'n'], bulianshi: [186, 238, 'n'], xusheng: [177, 228, 'n'],
+    dingfeng: [190, 271, 'n'], handang: [160, 227, 'n'], gongsunzan: [150, 199, 'k'], zhangjiao: [140, 184, 'n'],
+    dongzhuo: [138, 192, 'k'], huaxiong: [160, 191, 'k'], yuanshu: [155, 199, 'n'], menghuo: [180, 0, 'k'],
+    zhurong: [185, 0, 'k'], zuoci: [156, 0, 'k'], caohong: [168, 232, 'n'], caochun: [170, 210, 'n'],
+    caozhen: [185, 231, 'n'], caoxiu: [175, 228, 'n'], caozhang: [189, 223, 'n'], xiahoushang: [182, 225, 'n'],
+    xiahouba: [200, 262, 'n'], xiahouwei: [200, 0, 'k'], simashi: [208, 255, 'n'], simazhao: [211, 265, 'n'],
+    wenyang: [238, 291, 'k'], haozhao: [190, 229, 'n'], manchong: [170, 242, 'n'], guohuai: [185, 255, 'n'],
+    wangshuang: [190, 228, 'k'], xuzhi: [200, 254, 'k'], chentai: [205, 260, 'n'], wangji: [190, 261, 'n'],
+    guanqiujian: [200, 255, 'k'], zhugedan: [200, 258, 'k'], yanghu: [221, 278, 'n'], duyu: [222, 285, 'n'],
+    zhongyao: [151, 230, 'n'], huaxin: [157, 232, 'n'], wanglang: [160, 228, 'n'], chenqun: [180, 237, 'n'],
+    xinpi: [170, 235, 'n'], yangxiu: [175, 219, 'k'], liuye: [170, 234, 'n'], xunyou: [157, 214, 'n'],
+    wangping: [190, 248, 'n'], masu: [190, 228, 'k'], feiyi: [195, 253, 'k'], dongyun: [190, 246, 'n'],
+    zhangyi_s: [195, 264, 'k'], zhangni: [195, 254, 'k'], liaohua: [185, 264, 'n'], zhoucang: [170, 0, 'k'],
+    guansuo: [195, 0, 'k'], baosanniang: [196, 0, 'k'], zhangxingcai: [205, 237, 'n'], xiahou_lady: [187, 0, 'k'],
+    mizhu: [165, 221, 'n'], mifang: [170, 0, 'k'], sunqian: [165, 215, 'n'], jianyong: [165, 215, 'n'],
+    yiji: [170, 220, 'n'], dengzhi: [178, 251, 'n'], donghe: [160, 221, 'n'], liuba: [185, 222, 'n'],
+    liyan: [170, 234, 'n'], wuyi: [175, 237, 'n'], wuban: [180, 0, 'k'], chendao: [170, 230, 'n'],
+    shamoke: [180, 222, 'k'], huojun: [178, 217, 'n'], goufu: [195, 0, 'k'], liufeng: [190, 220, 'k'],
+    zhuran: [182, 249, 'n'], zhuhuan: [177, 238, 'n'], panzhang: [180, 234, 'n'], jiangqin: [168, 219, 'n'],
+    dongxi: [170, 217, 'k'], chenwu: [170, 215, 'k'], lingcao: [160, 203, 'k'], heqi: [170, 227, 'n'],
+    quancong: [198, 249, 'n'], lukang: [226, 274, 'n'], zhugeke: [203, 253, 'k'], zhugejin: [174, 241, 'n'],
+    buzhi: [175, 247, 'n'], guyong: [168, 243, 'n'], kanze: [170, 243, 'n'], zhanghong: [151, 211, 'n'],
+    yufan: [164, 233, 'n'], yanjun: [169, 242, 'n'], sunjian: [155, 191, 'k'], sunjing: [160, 0, 'k'],
+    sunhuan: [198, 223, 'n'], sunshao: [188, 241, 'n'], liuzan: [183, 255, 'k'], zhuju: [194, 250, 'k'],
+    zhangcheng: [178, 244, 'n'], zhuzhi: [156, 224, 'n'], shenpei: [160, 204, 'k'], guotu: [160, 205, 'k'],
+    fengji: [160, 202, 'k'], xuyou: [155, 204, 'k'], chunyuqiong: [155, 200, 'k'], gaolan: [165, 0, 'k'],
+    yuantan: [173, 205, 'k'], yuanxi: [176, 207, 'k'], yuanshang: [178, 207, 'k'], quyi: [160, 199, 'k'],
+    yangang: [160, 191, 'k'], zhangyan: [165, 0, 'k'], liru: [150, 0, 'k'], lijue: [155, 198, 'k'],
+    guosi: [155, 197, 'k'], zhangji: [155, 196, 'k'], zhangxiu: [165, 207, 'n'], hucheer: [170, 0, 'k'],
+    zangba: [165, 230, 'n'], haomeng: [165, 196, 'k'], caoxing: [165, 0, 'k'], jiling: [160, 0, 'k'],
+    zhangxun: [160, 0, 'k'], qiaorui: [160, 197, 'k'], zhanglu: [160, 216, 'n'], yanpu: [165, 0, 'k'],
+    pangxi: [165, 0, 'k'], huangquan: [175, 240, 'n'], wanglei: [165, 211, 'k'], wulan: [170, 218, 'k'],
+    leitong: [170, 218, 'k'], kuailiang: [160, 0, 'k'], kuaiyue: [160, 214, 'n'], caifuren: [175, 0, 'k'],
+    muludawang: [180, 0, 'k'], wutugu: [175, 0, 'k']
+  };
+
+  // 武將父母（成年登場時優先投靠父母所在勢力，君主過世時優先由子女繼位）
+  const OFFICER_PARENTS = {
+    guanping: 'guanyu', guanxing: 'guanyu', guanyinping: 'guanyu', guansuo: 'guanyu',
+    zhangbao: 'zhangfei', zhangxingcai: 'zhangfei',
+    caopi: 'caocao', caozhi: 'caocao', caozhang: 'caocao',
+    sunce: 'sunjian', sunquan: 'sunjian', sunshangxiang: 'sunjian',
+    yuantan: 'yuanshao', yuanxi: 'yuanshao', yuanshang: 'yuanshao',
+    simashi: 'simayi', simazhao: 'simayi',
+    xiahouba: 'xiahouyuan', xiahouwei: 'xiahouyuan',
+    machao: 'mateng', madai: 'mateng',
+    zhugeke: 'zhugejin', lukang: 'luxun', lingtong: 'lingcao',
+    liufeng: 'liubei', xiahoushang: 'xiahouyuan'
+  };
+
+  // 女性武將（生兒育女時判斷父姓用）
+  const FEMALE_OFFICER_IDS = [
+    'diaochan', 'daqiao', 'xiaoqiao', 'zhenji', 'sunshangxiang', 'huangyueying', 'zhurong', 'guanyinping',
+    'bulianshi', 'baosanniang', 'zhangxingcai', 'xiahou_lady', 'caifuren', 'qh_yuji', 'ts_huamulan', 'mg_qinliangyu'
+  ];
+
   const INITIAL_BONDS = [
     { a: 'liubei', b: 'guanyu', type: 'sworn', label: '桃園結義' },
     { a: 'liubei', b: 'zhangfei', type: 'sworn', label: '桃園結義' },
@@ -1156,6 +1596,10 @@ window.GameData = (function () {
     RANKS,
     ULTIMATES,
     INITIAL_BONDS,
+    OFFICER_LIFE,
+    RANDOM_EVENTS,
+    OFFICER_PARENTS,
+    FEMALE_OFFICER_IDS,
     QUESTS,
     DYNASTY_PRESETS
   };

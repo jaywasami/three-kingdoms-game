@@ -49,7 +49,7 @@ window.GameEngine = (function () {
   }
 
   // ==================== 建立新遊戲狀態 ====================
-  function createNewGame(scenarioId, playerFactionId, difficulty, customCfg) {
+  function createNewGame(scenarioId, playerFactionId, difficulty, customCfg, gameOpts = {}) {
     const scenario = GameData.SCENARIOS.find(s => s.id === scenarioId) || GameData.SCENARIOS[0];
     const diff = DIFF_CONFIG[difficulty] || DIFF_CONFIG.normal;
 
@@ -282,6 +282,13 @@ window.GameEngine = (function () {
     if (selectedPackOffIds.length > 0) {
       const deployMode = (customCfg && customCfg.packDeployMode) || 'free';
       applyPackOfficersToState(state, selectedPackOffIds, deployMode);
+    }
+
+    // 武將壽命（開局可關閉）
+    if (gameOpts.lifespan === false) {
+      state.lifespanOn = false;
+    } else {
+      initLifespanForNewGame(state);
     }
 
     return state;
@@ -869,7 +876,7 @@ window.GameEngine = (function () {
       return { ...f, cities: cs.length, officers: offs.length, troops, score };
     }).filter(f => f.cities > 0).sort((a, b) => b.score - a.score);
 
-    const allOffs = Object.values(state.officers).map(o => ({
+    const allOffs = Object.values(state.officers).filter(o => !isOfficerGone(o)).map(o => ({
       ...o,
       eff: getEffectiveStats(state, o),
       rank: getOfficerRank(o),
@@ -1551,7 +1558,7 @@ window.GameEngine = (function () {
     const attackerFaction = fromCity.owner;
     const defenderFaction = toCity.owner;
 
-    const atkOfficers = (opts.attackerOfficerIds || []).map(id => state.officers[id]).filter(Boolean);
+    const atkOfficers = (opts.attackerOfficerIds || []).map(id => state.officers[id]).filter(o => o && !isOfficerGone(o));
     if (atkOfficers.length === 0) atkOfficers.push(makeTempCaptain());
 
     const defOfficersAll = getCityOfficers(state, toCity.id).sort((a, b) => (b.lea + b.war) - (a.lea + a.war));
@@ -2445,7 +2452,7 @@ window.GameEngine = (function () {
 
     // 挑選天下最頂尖的 7 位猛將參戰（優先取各國與在野高武力名將！）
     const pool = Object.values(state.officers)
-      .filter(o => o.id !== hero.id && o.factionId !== '__prison__')
+      .filter(o => o.id !== hero.id && o.factionId !== '__prison__' && !isOfficerGone(o))
       .map(o => ({ o, eff: getEffectiveStats(state, o) }))
       .sort((a, b) => b.eff.war - a.eff.war);
 
@@ -2789,6 +2796,339 @@ window.GameEngine = (function () {
   }
 
   // ==================== 結束回合、季節收成、委任與電腦 AI ====================
+  // ==================== 武將壽命・世代交替（變老、病重、過世、繼位、成年登場、生兒育女） ====================
+  const COMPOUND_SURNAMES = ['諸葛', '夏侯', '司馬', '公孫', '太史', '毌丘', '皇甫', '慕容', '歐陽', '上官', '長孫', '尉遲', '令狐', '宇文'];
+  const CHILD_NAMES_MALE = ['興', '統', '平', '承', '恪', '抗', '績', '緒', '勇', '武', '信', '昭', '翊', '衡', '睿', '揚', '雄', '烈', '毅', '德', '謙', '琮', '岳', '淵', '廣', '遠', '靖', '禮', '誠', '朗', '峻', '彥', '璋', '霸', '肅', '曠'];
+  const CHILD_NAMES_FEMALE = ['姬', '華', '鳳', '蓉', '婉', '瑤', '月', '霜', '鸞', '蕙', '琳', '嫣', '綺', '雪', '瑛', '蘭', '萱', '玥'];
+  const ADULT_AGE = 16;           // 成年登場年齡
+  const CHILD_GROW_YEARS = 8;     // 遊戲中孩子長大所需年數（比現實快，才來得及在一場遊戲裡登場）
+
+  function isOfficerGone(o) {
+    return !o || o.factionId === '__dead__' || o.factionId === '__minor__';
+  }
+
+  function getOfficerAge(state, o) {
+    if (!o || !state.lifespanOn || !o.birthYear) return null;
+    return state.year - o.birthYear;
+  }
+
+  function getSurname(name) {
+    const n = String(name || '');
+    const comp = COMPOUND_SURNAMES.find(s => n.startsWith(s));
+    return comp || n.slice(0, 1) || '無';
+  }
+
+  function isFemaleOfficer(o) {
+    return !!o && (o.gender === 'f' || (GameData.FEMALE_OFFICER_IDS || []).includes(o.id));
+  }
+
+  // 依史書或隨機替一位武將設定出生年與壽終時間
+  function assignOfficerLife(state, o, opts = {}) {
+    const life = (GameData.OFFICER_LIFE || {})[o.id];
+    if (life && !opts.randomAge) {
+      o.birthYear = life[0];
+      const natural = life[2] === 'n' && life[1] > 0;
+      o.deathYear = natural ? life[1] + randInt(-1, 2) : life[0] + randInt(60, 75);
+    } else {
+      o.birthYear = state.year - randInt(opts.minAge || 22, opts.maxAge || 36);
+      o.deathYear = o.birthYear + randInt(60, 75);
+    }
+    o.deathMonth = randInt(1, 12);
+  }
+
+  // 保證開局或讀檔時已在場上的武將至少還能活幾年，避免一開局就接連病逝
+  function ensureMinRemainingLife(state, o) {
+    // 歷史上此時已過世（或即將過世）的武將，把剩餘壽命分散到 4～18 年，避免開局後集中病逝
+    if (o.deathYear < state.year + 4) o.deathYear = state.year + randInt(4, 18);
+  }
+
+  // 新開局：依劇本年份設定所有武將的年紀，未成年者暫不登場
+  function initLifespanForNewGame(state) {
+    state.lifespanOn = true;
+    state.lifeSeq = state.lifeSeq || 0;
+    const leaderIds = new Set(Object.values(state.factions).map(f => f.leaderId));
+    Object.values(state.officers).forEach(o => {
+      if (o.birthYear) return;
+      const isPack = !!o.packId || !(GameData.OFFICER_LIFE || {})[o.id];
+      assignOfficerLife(state, o, { randomAge: isPack });
+      const age = state.year - o.birthYear;
+      if (age < ADULT_AGE - 1 && !leaderIds.has(o.id)) {
+        // 尚未成年：記下原本的城池與勢力，成年時再登場
+        o.debutCityId = o.cityId;
+        o.debutFactionId = o.factionId && o.factionId !== '__prison__' ? o.factionId : null;
+        o.debutYear = o.birthYear + ADULT_AGE;
+        o.factionId = '__minor__';
+        o.cityId = null;
+        Object.values(state.cities).forEach(c => { if (c.governorId === o.id) c.governorId = null; });
+      } else {
+        if (age < ADULT_AGE) o.birthYear = state.year - ADULT_AGE;
+        ensureMinRemainingLife(state, o);
+      }
+    });
+  }
+
+  // 讀取舊存檔或中途加入的武將：補上年紀（不讓任何已在場上的人消失）
+  function ensureLifespanState(state) {
+    if (state.lifespanOn === undefined) state.lifespanOn = true;
+    if (!state.lifespanOn) return;
+    state.lifeSeq = state.lifeSeq || 0;
+    Object.values(state.officers).forEach(o => {
+      if (o.birthYear) return;
+      const isPack = !!o.packId || !(GameData.OFFICER_LIFE || {})[o.id];
+      assignOfficerLife(state, o, { randomAge: isPack });
+      if (state.year - o.birthYear < ADULT_AGE) o.birthYear = state.year - ADULT_AGE;
+      ensureMinRemainingLife(state, o);
+    });
+  }
+
+  // 給畫面用的年紀與生死狀態文字
+  function describeOfficerLife(state, o) {
+    if (!o) return { tag: '', short: '', gone: false };
+    if (o.factionId === '__dead__') return { tag: `已故（${o.diedYear || '?'} 年，享年 ${o.diedAge || '?'} 歲）`, short: '已故', gone: true };
+    if (o.factionId === '__minor__') return { tag: o.debutYear ? `年少（約 ${o.debutYear} 年成年登場）` : '年少', short: '年少', gone: true };
+    const age = getOfficerAge(state, o);
+    if (age === null) return { tag: '', short: '', gone: false };
+    return { tag: `${age} 歲${o.ill ? '（🤒 病重）' : ''}`, short: `${age}歲${o.ill ? '🤒' : ''}`, age, ill: !!o.ill, gone: false };
+  }
+
+  function getOfficerChildren(state, parentId) {
+    return Object.values(state.officers).filter(o => {
+      if (o.id === parentId) return false;
+      if (Array.isArray(o.parents) && o.parents.includes(parentId)) return true;
+      return (GameData.OFFICER_PARENTS || {})[o.id] === parentId;
+    });
+  }
+
+  function getOfficerParentIds(o) {
+    if (Array.isArray(o.parents)) return o.parents;
+    const p = (GameData.OFFICER_PARENTS || {})[o.id];
+    return p ? [p] : [];
+  }
+
+  function makeChildName(state, surname, female) {
+    const pool = female ? CHILD_NAMES_FEMALE : CHILD_NAMES_MALE;
+    const used = new Set(Object.values(state.officers).map(o => o.name));
+    for (let i = 0; i < 40; i++) {
+      const nm = surname + pool[randInt(0, pool.length - 1)];
+      if (!used.has(nm)) return nm;
+    }
+    return surname + pool[randInt(0, pool.length - 1)] + pool[randInt(0, pool.length - 1)];
+  }
+
+  // 產生一位新武將（子女或宗室），能力參考父母
+  function createDescendant(state, parentA, parentB, opts = {}) {
+    state.lifeSeq = (state.lifeSeq || 0) + 1;
+    const id = `kid_${state.lifeSeq}_${Date.now() % 100000}`;
+    const father = [parentA, parentB].find(p => p && !isFemaleOfficer(p)) || parentA;
+    const female = opts.female !== undefined ? opts.female : Math.random() < 0.4;
+    const surname = getSurname(father.name);
+    const parents = [parentA, parentB].filter(Boolean);
+    const avg = key => parents.reduce((s, p) => s + (p[key] || 60), 0) / parents.length;
+    const stat = key => clamp(Math.round(avg(key) * 0.82 + randInt(-4, 14)), 30, 96);
+    const skillSrc = parents[randInt(0, parents.length - 1)];
+    const name = makeChildName(state, surname, female);
+    const kid = {
+      id,
+      name,
+      lea: stat('lea'), war: stat('war'), int: stat('int'), pol: stat('pol'), cha: stat('cha'),
+      troop: father.troop || 'infantry',
+      skill: skillSrc.skill || father.skill,
+      bio: opts.bio || `${parents.map(p => p.name).join('與')}之${female ? '女' : '子'}，自幼耳濡目染，承繼家風。`,
+      gender: female ? 'f' : 'm',
+      parents: parents.map(p => p.id),
+      loyalty: 90,
+      acted: false,
+      merit: 0,
+      factionId: '__minor__',
+      cityId: null
+    };
+    kid.birthYear = state.year;
+    kid.debutYear = state.year + (opts.growYears !== undefined ? opts.growYears : CHILD_GROW_YEARS);
+    kid.deathYear = kid.debutYear - ADULT_AGE + randInt(60, 75);
+    kid.deathMonth = randInt(1, 12);
+    kid.debutCityId = father.cityId || parentB?.cityId || null;
+    kid.debutFactionId = (father.factionId && !String(father.factionId).startsWith('__')) ? father.factionId : null;
+    state.officers[id] = kid;
+    return kid;
+  }
+
+  // 成年登場：優先投靠父母所在勢力，否則回到原本的城池（勢力已不在則成為在野武將）
+  function debutOfficer(state, o) {
+    const pf = state.playerFaction;
+    let fid = null;
+    let cityId = null;
+    const parent = getOfficerParentIds(o).map(id => state.officers[id]).find(p => p && !isOfficerGone(p) && p.factionId && !String(p.factionId).startsWith('__') && p.cityId);
+    if (parent) {
+      fid = parent.factionId;
+      cityId = parent.cityId;
+    } else if (o.debutFactionId && getFactionCities(state, o.debutFactionId).length > 0) {
+      fid = o.debutFactionId;
+      const c = state.cities[o.debutCityId];
+      cityId = c && c.owner === fid ? c.id : getCapital(state, fid)?.id;
+    }
+    if (!cityId) {
+      const keys = Object.keys(state.cities);
+      cityId = (o.debutCityId && state.cities[o.debutCityId]) ? o.debutCityId : keys[randInt(0, keys.length - 1)];
+      fid = null;
+    }
+    // 讓顯示的年紀剛好是成年
+    o.birthYear = state.year - ADULT_AGE;
+    if (o.deathYear < state.year + 20) o.deathYear = state.year + randInt(40, 55);
+    o.factionId = fid;
+    o.cityId = cityId;
+    o.loyalty = fid ? 92 : 76;
+    o.acted = false;
+    delete o.debutYear;
+    const facName = fid ? state.factions[fid]?.name : null;
+    addChronicle(state, `【英才長成】${o.name} 已長大成人，${fid ? `投效 ${facName}` : `於【${state.cities[cityId]?.name}】隱居待仕`}！`);
+    return { fid, cityId, mine: fid === pf, parent };
+  }
+
+  // 選出繼承人：子女 → 結義兄弟 → 官位最高、功勳最多的武將 → 宗室子弟
+  function pickHeir(state, fid, deadId) {
+    const cand = getFactionOfficers(state, fid).filter(o => o.id !== deadId && !isOfficerGone(o));
+    const kids = getOfficerChildren(state, deadId).filter(o => o.factionId === fid);
+    if (kids.length > 0) return kids.sort((a, b) => (a.birthYear || 0) - (b.birthYear || 0))[0];
+    const sworn = ensureBonds(state)
+      .filter(b => b.type === 'sworn' && (b.a === deadId || b.b === deadId))
+      .map(b => state.officers[b.a === deadId ? b.b : b.a])
+      .filter(o => o && o.factionId === fid && !isOfficerGone(o));
+    if (sworn.length > 0) return sworn.sort((a, b) => (b.lea + b.int + b.cha) - (a.lea + a.int + a.cha))[0];
+    if (cand.length > 0) {
+      const rankIdx = o => (GameData.RANKS || []).findIndex(r => r.id === (o.rankId || 'none'));
+      return cand.sort((a, b) => (rankIdx(b) - rankIdx(a)) || ((b.merit || 0) - (a.merit || 0)) || ((b.cha + b.lea) - (a.cha + a.lea)))[0];
+    }
+    return null;
+  }
+
+  function handleSuccession(state, fid, dead, reports) {
+    const fac = state.factions[fid];
+    if (!fac || getFactionCities(state, fid).length === 0) return;
+    let heir = pickHeir(state, fid, dead.id);
+    let isNewRelative = false;
+    if (!heir) {
+      // 無人可繼位：由宗室子弟出面接掌
+      const cap = getCapital(state, fid);
+      heir = createDescendant(state, dead, null, { growYears: 0, female: false, bio: `${dead.name}的宗室子弟，臨危受命接掌基業。` });
+      heir.factionId = fid;
+      heir.cityId = cap ? cap.id : null;
+      heir.birthYear = state.year - randInt(20, 30);
+      heir.deathYear = state.year + randInt(30, 45);
+      delete heir.debutYear;
+      isNewRelative = true;
+    }
+    fac.leaderId = heir.id;
+    heir.loyalty = 100;
+    const facLabelBefore = fac.name;
+    const oldName = fac.baseName || fac.name;
+    if (oldName === dead.name) {
+      if (fac.baseName) {
+        const dyn = state.imperial && fid === state.playerFaction ? state.imperial.dynastyName : null;
+        fac.baseName = heir.name;
+        fac.name = dyn ? `${dyn}（${heir.name}）` : heir.name;
+      } else {
+        fac.name = heir.name;
+      }
+    }
+    // 舊主過世，麾下武將人心浮動（繼承人魅力越高越穩）
+    const drop = clamp(Math.round((80 - heir.cha) / 6), 0, 8);
+    getFactionOfficers(state, fid).forEach(o => { if (o.id !== heir.id) o.loyalty = clamp(o.loyalty - drop, 30, 100); });
+    addChronicle(state, `【新主繼位】${dead.name} 逝世，由 ${heir.name} 繼承大業！`);
+    if (fid === state.playerFaction) {
+      reports.push({ icon: '👑', type: 'bad', section: 'people', text: `主公 ${dead.name} 與世長辭！由 ${heir.name}${isNewRelative ? '（宗室子弟）' : ''} 繼承大位，帶領我方繼續爭霸天下。${drop > 0 ? `群臣人心稍有浮動（忠誠 -${drop}）。` : ''}` });
+    } else {
+      reports.push({ icon: '🕯️', type: 'info', section: 'people', text: `${facLabelBefore === dead.name ? '' : facLabelBefore + ' 的君主 '}${dead.name} 逝世，由 ${heir.name} 繼位。` });
+    }
+  }
+
+  function processOfficerDeath(state, o, reports) {
+    const fid = o.factionId;
+    const pf = state.playerFaction;
+    const wasLeader = fid && state.factions[fid] && state.factions[fid].leaderId === o.id;
+    // 大牢中的俘虜
+    if (fid === '__prison__') {
+      state.prison = (state.prison || []).filter(p => p.officerId !== o.id);
+    }
+    // 寶物留在國庫
+    const tr = ensureTreasures(state);
+    Object.values(tr).forEach(entry => { if (entry.holderId === o.id) entry.holderId = null; });
+    Object.values(state.cities).forEach(c => { if (c.governorId === o.id) c.governorId = null; });
+    const age = state.year - (o.birthYear || state.year);
+    o.factionId = '__dead__';
+    o.cityId = null;
+    o.diedYear = state.year;
+    o.diedAge = age;
+    if (fid === pf && !wasLeader) {
+      reports.push({ icon: '🕯️', type: 'bad', section: 'people', text: `我軍 ${o.name} 病逝，享年 ${age} 歲。` });
+    }
+    addChronicle(state, `【將星殞落】${o.name} 病逝，享年 ${age} 歲。`);
+    if (wasLeader) handleSuccession(state, fid, o, reports);
+  }
+
+  // 每月執行：成年登場、病重、過世；每年一月：年老武力下降、夫妻添丁
+  function processLifespan(state) {
+    const reports = [];
+    if (!state.lifespanOn) return reports;
+    ensureLifespanState(state);
+    const pf = state.playerFaction;
+    const nowIdx = state.year * 12 + state.month;
+
+    Object.values(state.officers).forEach(o => {
+      if (o.factionId === '__dead__') return;
+      // 成年登場
+      if (o.factionId === '__minor__') {
+        if (o.debutYear && state.year >= o.debutYear) {
+          const r = debutOfficer(state, o);
+          if (r.mine) {
+            reports.push({ icon: '🧑', type: 'good', section: 'people', text: `${o.name} 已長大成人${r.parent ? `，追隨 ${r.parent.name}` : ''}，加入我軍效力！（統${o.lea} 武${o.war} 智${o.int}）` });
+          } else if (!r.fid && r.cityId && state.cities[r.cityId]?.owner === pf) {
+            reports.push({ icon: '🧑', type: 'good', section: 'people', text: `${o.name} 已長大成人，正在我方【${state.cities[r.cityId].name}】隱居，可派人前往登庸！` });
+          }
+        }
+        return;
+      }
+      if (!o.deathYear) return;
+      const deathIdx = o.deathYear * 12 + (o.deathMonth || 1);
+      // 過世前約一年病重
+      if (!o.ill && nowIdx >= deathIdx - 12 && nowIdx < deathIdx) {
+        o.ill = true;
+        if (o.factionId === pf) {
+          const isLeader = state.factions[pf]?.leaderId === o.id;
+          reports.push({ icon: '🤒', type: 'bad', section: 'people', text: isLeader
+            ? `主公 ${o.name}（${state.year - o.birthYear} 歲）身染重病，恐怕時日無多……請及早培養繼承人（子女、結義兄弟或高官武將）。`
+            : `${o.name}（${state.year - o.birthYear} 歲）身染重病，恐怕撐不過一年，請及早安排接班的武將。` });
+        }
+      }
+      if (nowIdx >= deathIdx) processOfficerDeath(state, o, reports);
+    });
+
+    if (state.month === 1) {
+      // 年老武力衰退（智力不受影響）
+      Object.values(state.officers).forEach(o => {
+        if (isOfficerGone(o) || !o.birthYear) return;
+        const age = state.year - o.birthYear;
+        if (age > 65) o.war = Math.max(15, o.war - 2);
+        else if (age > 55) o.war = Math.max(15, o.war - 1);
+      });
+      // 夫妻添丁
+      ensureBonds(state).filter(b => b.type === 'marriage').forEach(b => {
+        const a = state.officers[b.a];
+        const c = state.officers[b.b];
+        if (!a || !c || isOfficerGone(a) || isOfficerGone(c) || !a.birthYear || !c.birthYear) return;
+        const mother = isFemaleOfficer(c) ? c : isFemaleOfficer(a) ? a : (a.birthYear > c.birthYear ? a : c);
+        if (state.year - mother.birthYear > 42) return;
+        const kidsSoFar = getOfficerChildren(state, a.id).filter(k => (k.parents || []).includes(c.id)).length;
+        if (kidsSoFar >= 3 || Math.random() >= 0.3) return;
+        const kid = createDescendant(state, a, c);
+        if (a.factionId === pf || c.factionId === pf) {
+          reports.push({ icon: '🎉', type: 'good', section: 'people', text: `${a.name} 與 ${c.name} 喜獲${kid.gender === 'f' ? '千金' : '麟兒'}「${kid.name}」！大約 ${CHILD_GROW_YEARS} 年後長大成人，就能加入我軍。` });
+        }
+        addChronicle(state, `【弄璋弄瓦】${a.name} 與 ${c.name} 喜獲${kid.gender === 'f' ? '千金' : '麟兒'}「${kid.name}」！`);
+      });
+    }
+    return reports;
+  }
+
   // ==================== 電腦勢力戰略 AI（調兵前線・聯合出兵・聯合抗衡玩家・計謀外交） ====================
   const AI_SCHEME_NAMES = { fire: '火計', burn_food: '燒糧', rumor: '流言', discord: '離間' };
 
@@ -3283,26 +3623,28 @@ window.GameEngine = (function () {
       }
     });
 
+    // 武將壽命：成年登場、病重、過世與繼位、添丁
+    processLifespan(state).forEach(r => aiReports.push(r));
+
     // 重置所有武將行動狀態
     Object.values(state.officers).forEach(o => { o.acted = false; });
 
-    // 檢查歷史事件
+    // 檢查歷史事件；沒有歷史事件時，平均約每 3 個月發生一件「天下奇聞」
     let triggeredEvent = null;
-    if (!pendingDefense) {
-      const api = {
-        getCapital: (fid) => getCapital(state, fid),
-        getCityOfficers: (cid) => getCityOfficers(state, cid),
-        getFactionCities: (fid) => getFactionCities(state, fid),
-        getEnemyNeighborCities: (fid) => getEnemyNeighborCities(state, fid)
-      };
+    if (!pendingDefense && getFactionCities(state, state.playerFaction).length > 0) {
+      const api = makeEventApi(state);
       for (const ev of GameData.HISTORICAL_EVENTS) {
         if (state.triggeredEvents.includes(ev.id)) continue;
-        if (state.turn >= ev.minTurn && ev.condition(state, api) && Math.random() < 0.52) {
+        let ok = false;
+        try { ok = state.turn >= ev.minTurn && ev.condition(state, api); } catch (e) { ok = false; }
+        if (ok && Math.random() < 0.52) {
           state.triggeredEvents.push(ev.id);
           triggeredEvent = ev;
           break;
         }
       }
+      if (!triggeredEvent) triggeredEvent = rollRandomEvent(state, api);
+      if (triggeredEvent) state.lastEventTurn = state.turn;
     }
 
     checkEndState(state);
@@ -3417,17 +3759,61 @@ window.GameEngine = (function () {
     return true;
   }
 
-  function applyEventChoice(state, eventObj, choiceIdx) {
-    const choice = eventObj.choices[choiceIdx];
-    if (!choice) return '';
-    const api = {
+  // 事件可用的小工具
+  function makeEventApi(state) {
+    const pf = state.playerFaction;
+    const enemyNeighbors = () => {
+      const list = [];
+      getFactionCities(state, pf).forEach(c => c.adj.forEach(n => {
+        const t = state.cities[n];
+        if (t && t.owner && t.owner !== pf && !isAllied(state, pf, t.owner) && !list.includes(t)) list.push(t);
+      }));
+      return list;
+    };
+    return {
       getCapital: (fid) => getCapital(state, fid),
       getCityOfficers: (cid) => getCityOfficers(state, cid),
       getFactionCities: (fid) => getFactionCities(state, fid),
-      getEnemyNeighborCities: (fid) => getEnemyNeighborCities(state, fid)
+      getFactionOfficers: (fid) => getFactionOfficers(state, fid),
+      getEnemyNeighborCities: (fid) => getEnemyNeighborCities(state, fid),
+      factionAlive: (fid) => !!state.factions[fid] && getFactionCities(state, fid).length > 0,
+      isMine: (oid) => !!state.officers[oid] && state.officers[oid].factionId === pf,
+      isGone: (o) => isOfficerGone(o),
+      ownsCity: (cid) => state.cities[cid]?.owner === pf,
+      isFrontier: (c) => c.adj.some(n => state.cities[n] && state.cities[n].owner !== pf),
+      hasEnemyNeighbor: () => enemyNeighbors().length > 0,
+      randomEnemyNeighbor: () => { const l = enemyNeighbors(); return l.length > 0 ? l[randInt(0, l.length - 1)] : null; }
     };
-    const msg = choice.effect(state, api);
+  }
+
+  // 天下奇聞：好事與壞事約各半，同一件事至少間隔一年才會再發生
+  function rollRandomEvent(state, api) {
+    const pool = GameData.RANDOM_EVENTS || [];
+    if (pool.length === 0) return null;
+    if ((state.turn || 0) < 3) return null;
+    if ((state.turn - (state.lastEventTurn || 0)) < 2) return null;
+    if (Math.random() >= 0.45) return null;
+    const cities = getFactionCities(state, state.playerFaction);
+    if (cities.length === 0) return null;
+    const recent = state.recentRandomEvents || {};
+    const wantMood = Math.random() < 0.5 ? 'good' : 'bad';
+    const usable = pool.filter(ev => (!ev.months || ev.months.includes(state.month)) && (state.turn - (recent[ev.id] || -99)) >= 12);
+    let picks = usable.filter(ev => ev.mood === wantMood || ev.mood === 'mixed');
+    if (picks.length === 0) picks = usable;
+    if (picks.length === 0) return null;
+    const def = picks[randInt(0, picks.length - 1)];
+    const city = cities[randInt(0, cities.length - 1)];
+    const built = def.build(state, api, city);
+    state.recentRandomEvents = { ...recent, [def.id]: state.turn };
+    return { id: def.id, kind: 'random', mood: def.mood, cityId: city.id, ...built };
+  }
+
+  function applyEventChoice(state, eventObj, choiceIdx) {
+    const choice = eventObj.choices[choiceIdx];
+    if (!choice) return '';
+    const msg = choice.effect(state, makeEventApi(state)) || '';
     addChronicle(state, `【${eventObj.title}】${msg}`);
+    autoSave(state);
     return msg;
   }
 
@@ -3641,6 +4027,11 @@ window.GameEngine = (function () {
     advanceTurn,
     applyEventChoice,
     checkEndState,
+    ensureLifespanState,
+    describeOfficerLife,
+    getOfficerAge,
+    isOfficerGone,
+    getOfficerChildren,
     exportSaveText,
     importSaveText,
     getExportFileName,

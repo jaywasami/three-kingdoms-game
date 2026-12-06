@@ -91,6 +91,18 @@
               <span>電腦對手積極擴張、考驗謀略</span>
             </button>
           </div>
+
+          <h3 class="section-heading">武將壽命</h3>
+          <div id="lifespan-list" class="difficulty-list">
+            <button class="diff-btn active" data-life="on">
+              <strong>開</strong>
+              <span>武將會變老、過世，有下一代接班</span>
+            </button>
+            <button class="diff-btn" data-life="off">
+              <strong>關</strong>
+              <span>武將永遠不老，全員開局登場</span>
+            </button>
+          </div>
         </div>
 
         <div class="setup-col setup-right">
@@ -472,5 +484,13 @@
   <script src="js/engine.js"></script>
   <script src="js/map.js"></script>
   <script src="js/ui.js"></script>
+  <script>
+    // 離線遊玩：第一次打開後，把遊戲存進手機，之後沒有網路也能玩
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>

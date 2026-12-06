@@ -5098,3 +5098,26 @@ button:active:not(:disabled) {
     font-size: 13px;
   }
 }
+
+/* 武將年紀標籤 */
+.age-pill {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(90, 70, 50, 0.1);
+  color: #5a4632;
+  border: 1px solid rgba(90, 70, 50, 0.25);
+  white-space: nowrap;
+}
+.age-pill.age-ill {
+  background: rgba(168, 40, 32, 0.1);
+  color: #a82820;
+  border-color: rgba(168, 40, 32, 0.4);
+}
+.ai-report-item.is-info {
+  background: rgba(90, 70, 50, 0.06);
+  border-left: 4px solid #8a6f4d;
+}
+#lifespan-list {
+  grid-template-columns: repeat(2, 1fr);
+}

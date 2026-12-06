@@ -61,7 +61,7 @@ window.PortraitKit = (function () {
     const pal = getPalette(o);
     const h = hashStr(id + o.name);
 
-    const isLady = LADY_IDS.has(id);
+    const isLady = LADY_IDS.has(id) || o.gender === 'f';
     const isWarriorLady = WARRIOR_LADY_IDS.has(id);
     const isElder = ELDER_IDS.has(id);
     const isLord = LORD_IDS.has(id);
@@ -265,6 +265,8 @@ window.PortraitKit = (function () {
     if (!id || id === 'custom_hero' || id === 'temp_cap') {
       return 'assets/portraits/custom_default.jpg';
     }
+    // 遊戲中出生的下一代沒有畫好的頭像，直接用自動繪製的頭像
+    if (id.startsWith('kid_')) return buildSvgDataUrl(officer);
     // 全遊戲 285 位三國與歷代・明清・民國名將（含自創副手）皆擁有專屬獨立無重複頭像！
     return `assets/portraits/${id}.jpg`;
   }

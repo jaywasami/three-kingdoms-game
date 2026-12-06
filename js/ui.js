@@ -9,6 +9,7 @@
   let setupScenarioId = GameData.SCENARIOS[0].id;
   let setupFactionId = GameData.SCENARIOS[0].factions[0];
   let setupDifficulty = 'easy';
+  let setupLifespan = true;
   let customOfficerCfg = GameEngine.getSavedCustomOfficer();
 
   let activeBattle = null;
@@ -275,6 +276,9 @@
       });
     });
 
+    document.querySelectorAll('#lifespan-list .diff-btn').forEach(btn => {
+      btn.classList.toggle('active', (btn.dataset.life === 'on') === setupLifespan);
+    });
     document.querySelectorAll('#difficulty-list .diff-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.diff === setupDifficulty);
     });
@@ -793,6 +797,7 @@
   // ==================== 啟動遊戲與主畫面渲染 ====================
   function startGame(newState, isFirstLaunch = false) {
     state = newState;
+    GameEngine.ensureLifespanState(state);
     const cap = GameEngine.getCapital(state, state.playerFaction);
     selectedCityId = cap ? cap.id : GameData.CITIES[0].id;
     currentTab = 'domestic';
@@ -1356,6 +1361,7 @@
             <div class="officer-name-line">
               ${rk.id !== 'none' ? `<span class="rank-pill">${rk.name}</span>` : ''}
               <span>${o.name}</span>
+              ${(() => { const lf = GameEngine.describeOfficerLife(state, o); return lf.short ? `<span class="age-pill ${lf.ill ? 'age-ill' : ''}">${lf.short}</span>` : ''; })()}
               <span class="skill-pill" title="${sk.desc}">${sk.name}</span>
               <span style="font-size:11px;color:#7b6650;">${tr.icon}${tr.name}</span>
               ${isPlayerCity ? `<span class="status-pill ${o.acted ? 'status-done' : 'status-ready'}">${o.acted ? '已行動' : '待命'}</span>` : ''}
@@ -1389,8 +1395,9 @@
     const tr = GameData.TROOP_TYPES[o.troop];
     const eff = GameEngine.getEffectiveStats(state, o);
     const isPrison = o.factionId === '__prison__';
-    const facName = isPrison ? '⛓️ 大牢收押中' : (o.factionId ? (state.factions[o.factionId]?.name || '在野未仕') : '在野未仕');
-    const cityName = isPrison ? '大牢' : (o.cityId ? state.cities[o.cityId]?.name : '未知');
+    const life = GameEngine.describeOfficerLife(state, o);
+    const facName = life.gone ? life.tag : isPrison ? '⛓️ 大牢收押中' : (o.factionId ? (state.factions[o.factionId]?.name || '在野未仕') : '在野未仕');
+    const cityName = life.gone ? '—' : isPrison ? '大牢' : (o.cityId ? state.cities[o.cityId]?.name : '未知');
     const isMine = o.factionId === state.playerFaction;
 
     const fmtStat = (val, bon) => bon ? `${val}<small style="font-size:11px;color:#1f7a44;">(+${bon})</small>` : `${val}`;
@@ -1400,7 +1407,7 @@
         ${PortraitKit.renderPortraitHtml(o, 'xl')}
         <h2 style="font-size:24px;margin-bottom:4px;">${o.name}</h2>
         <div style="font-size:13px;color:#7b6650;margin-bottom:8px;">
-          所屬：<strong>${facName}</strong> ｜ 所在：<strong>${cityName}</strong> ｜ 擅長兵種：<strong>${tr.icon} ${tr.name}</strong>
+          所屬：<strong>${facName}</strong> ｜ 所在：<strong>${cityName}</strong> ｜ 擅長兵種：<strong>${tr.icon} ${tr.name}</strong>${!life.gone && life.tag ? ` ｜ 年齡：<strong>${life.tag}</strong>` : ''}
         </div>
         <p style="color:#4a3725;background:#fffaf0;padding:10px 12px;border-radius:7px;border:1px solid rgba(138,111,77,0.35);">${o.bio}</p>
         <div class="bio-stat-grid">
@@ -2724,13 +2731,14 @@
   function openAiReportModal(reports, onDone) {
     const hasBad = reports.some(r => r.type === 'bad');
     if (hasBad) SoundFX.drum();
+    const world = reports.filter(r => r.section !== 'people');
+    const people = reports.filter(r => r.section === 'people');
+    const renderList = list => `<ul class="ai-report-list">${list.map(r => `<li class="ai-report-item ${r.type === 'bad' ? 'is-bad' : r.type === 'good' ? 'is-good' : 'is-info'}"><span class="ai-report-icon">${r.icon}</span><span>${r.text}</span></li>`).join('')}</ul>`;
     const html = `
-      <div class="ai-report-intro">本月各方勢力對我方的動向：</div>
-      <ul class="ai-report-list">
-        ${reports.map(r => `<li class="ai-report-item ${r.type === 'bad' ? 'is-bad' : 'is-good'}"><span class="ai-report-icon">${r.icon}</span><span>${r.text}</span></li>`).join('')}
-      </ul>
+      ${world.length > 0 ? `<div class="ai-report-intro">⚔️ 各方勢力對我方的動向：</div>${renderList(world)}` : ''}
+      ${people.length > 0 ? `<div class="ai-report-intro" style="${world.length > 0 ? 'margin-top:14px;' : ''}">👥 人物消息：</div>${renderList(people)}` : ''}
     `;
-    openModal('📜 戰情急報', html, [
+    openModal('📜 本月快報', html, [
       { text: '知道了', cls: 'btn-primary', onClick: () => { closeModal(); if (onDone) onDone(); } }
     ], { lockClose: true });
   }
@@ -3345,7 +3353,10 @@
         `).join('')}
       </div>
     `;
-    openModal(`📜 歷史事件：${ev.title}`, html, [], { lockClose: true });
+    const evHead = ev.kind === 'random'
+      ? (ev.mood === 'bad' ? '⚠️ 地方急報' : ev.mood === 'good' ? '🎊 天下奇聞' : '📣 地方消息')
+      : '📜 歷史事件';
+    openModal(`${evHead}：${ev.title}`, html, [], { lockClose: true });
 
     document.querySelectorAll('.event-choice-btn').forEach(b => {
       b.addEventListener('click', () => {
@@ -3654,6 +3665,7 @@
           <option value="mine">我方麾下</option>
           <option value="free">在野未仕</option>
           <option value="packs">🌟 歷代・明清・民國名將</option>
+          <option value="gone">🕯️ 已故／年少未出仕</option>
           ${Object.values(state.factions).map(f => `<option value="${f.id}">${f.name}勢力</option>`).join('')}
         </select>
       </div>
@@ -3673,8 +3685,9 @@
       const filtered = all.filter(o => {
         if (ff === 'mine' && o.factionId !== state.playerFaction) return false;
         if (ff === 'free' && o.factionId !== null) return false;
+        if (ff === 'gone' && !GameEngine.isOfficerGone(o)) return false;
         if (ff === 'packs' && !o.packId) return false;
-        if (ff !== 'all' && ff !== 'mine' && ff !== 'free' && ff !== 'packs' && o.factionId !== ff) return false;
+        if (ff !== 'all' && ff !== 'mine' && ff !== 'free' && ff !== 'packs' && ff !== 'gone' && o.factionId !== ff) return false;
         if (kw) {
           const skName = GameData.SKILLS[o.skill]?.name || '';
           const era = o.eraTag || '三國';
@@ -3686,8 +3699,9 @@
         const sk = GameData.SKILLS[o.skill];
         const eff = GameEngine.getEffectiveStats(state, o);
         const isPris = o.factionId === '__prison__';
-        const facName = isPris ? '⛓️ 大牢收押' : (o.factionId ? (state.factions[o.factionId]?.name || '在野') : '在野');
-        const cityName = isPris ? '大牢' : (o.cityId ? state.cities[o.cityId]?.name : '未知');
+        const life = GameEngine.describeOfficerLife(state, o);
+        const facName = life.gone ? life.short : isPris ? '⛓️ 大牢收押' : (o.factionId ? (state.factions[o.factionId]?.name || '在野') : '在野');
+        const cityName = life.gone ? (o.factionId === '__minor__' && o.debutYear ? `${o.debutYear}年登場` : `${o.diedYear || ''}年`) : isPris ? '大牢' : (o.cityId ? state.cities[o.cityId]?.name : '未知');
         const eraBadge = o.eraTag ? `<span class="era-tag era-${o.eraTag}">${o.eraTag}</span>` : '';
         const tRow = eff.items.length > 0
           ? `<div class="treasure-row">${eff.items.map(it => `<span class="treasure-pill">${it.icon}${it.name}</span>`).join('')}</div>`
@@ -3699,6 +3713,7 @@
               <div class="officer-name-line">
                 <span>${o.name}</span>
                 ${eraBadge}
+                ${!life.gone && life.short ? `<span class="age-pill ${life.ill ? 'age-ill' : ''}">${life.short}</span>` : ''}
                 <span class="skill-pill">${sk.name}</span>
                 <span style="margin-left:auto;font-size:11px;color:#7b6650;">${facName}・${cityName}</span>
               </div>
@@ -4843,9 +4858,17 @@
       });
     });
 
+    document.querySelectorAll('#lifespan-list .diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        setupLifespan = btn.dataset.life === 'on';
+        renderSetupScreen();
+      });
+    });
+
     document.getElementById('btn-launch-game').addEventListener('click', () => {
       SoundFX.drum();
-      const newState = GameEngine.createNewGame(setupScenarioId, setupFactionId, setupDifficulty, customOfficerCfg);
+      const newState = GameEngine.createNewGame(setupScenarioId, setupFactionId, setupDifficulty, customOfficerCfg, { lifespan: setupLifespan });
       GameEngine.autoSave(newState);
       startGame(newState, true);
     });
