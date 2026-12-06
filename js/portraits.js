@@ -259,15 +259,43 @@ window.PortraitKit = (function () {
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
   }
 
+  const POOL_WARRIOR_LADY = ['sunshangxiang', 'guanyinping', 'zhurong'];
+  const POOL_BEAUTY       = ['diaochan', 'daqiao', 'xiaoqiao', 'zhenji', 'bulianshi', 'huangyueying'];
+  const POOL_EMPEROR      = ['caocao', 'liubei', 'sunquan', 'caopi', 'yuanshao', 'sunce', 'liubiao', 'yuanshu'];
+  const POOL_ELDER        = ['huangzhong', 'huanggai', 'chengpu', 'yanyan', 'chengyu', 'jiaxu', 'dengai', 'mateng', 'hansui', 'zhangzhao'];
+  const POOL_FIERCE       = ['lubu', 'zhangfei', 'xuchu', 'dianwei', 'xiahoudun', 'pangde', 'ganning', 'weiyan', 'yanliang', 'wenchou', 'huaxiong', 'zhangbao', 'zhoutai', 'menghuo'];
+  const POOL_STRATEGIST   = ['zhugeliang', 'guojia', 'xunyu', 'simayi', 'jiaxu', 'chengyu', 'lusu', 'zhangzhao', 'xushu', 'fazheng', 'maliang', 'jiangwan', 'tianfeng', 'jushou', 'chengong', 'pangtong', 'caozhi'];
+  const POOL_GENERAL      = ['zhaoyun', 'guanyu', 'machao', 'zhangliao', 'zhouyu', 'luxun', 'lumeng', 'taishici', 'jiangwei', 'xiahouyuan', 'xuhuang', 'zhanghe', 'caoren', 'yujin', 'yuejin', 'lidian', 'zhonghui', 'guanping', 'guanxing', 'lingtong', 'xusheng', 'dingfeng', 'handang', 'wenpin', 'zhangren', 'madai', 'gongsunzan', 'gaoshun'];
+
+  const EXTRA_WARRIOR_LADIES = new Set(['baosanniang', 'zhangxingcai', 'ts_huamulan', 'mg_qinliangyu']);
+  const EXTRA_BEAUTIES       = new Set(['xiahou_lady', 'caifuren', 'qh_yuji']);
+  const EXTRA_EMPERORS       = new Set(['sunjian', 'ts_lishimin', 'ts_temujin', 'mg_zhuyuanzhang', 'qg_nurhaci', 'qg_huangtaiji', 'qg_dorgon', 'qg_kangxi', 'zhanglu', 'simashi', 'simazhao', 'yuantan', 'yuanshang']);
+  const EXTRA_ELDERS         = new Set(['qh_wangjian', 'qh_lianpo', 'ts_guoziyi', 'ts_yangye', 'mg_yudayou', 'mg_yuqian', 'qg_zuozongtang', 'qg_zengguofan', 'qg_fengzicai', 'liaohua', 'huangquan', 'pangxi', 'zhuzhi', 'zhongyao', 'wanglang', 'huaxin']);
+
+  function pickFromPool(pool, key) {
+    return pool[hashStr(key || 'hero') % pool.length];
+  }
+
   function getPortraitSrc(officer) {
     if (!officer) return 'assets/portraits/custom_default.jpg';
-    if (PAINTED_IDS.has(officer.id)) {
-      return `assets/portraits/${officer.id}.jpg`;
+    const id = officer.id || '';
+    if (PAINTED_IDS.has(id)) {
+      return `assets/portraits/${id}.jpg`;
     }
-    if (officer.id === 'custom_aide1') return 'assets/portraits/yuejin.jpg';
-    if (officer.id === 'custom_aide2') return 'assets/portraits/caozhi.jpg';
-    if (officer.int >= 82 && officer.war < 70) return 'assets/portraits/guojia.jpg';
-    return 'assets/portraits/custom_default.jpg';
+    if (id === 'custom_aide1') return 'assets/portraits/yuejin.jpg';
+    if (id === 'custom_aide2') return 'assets/portraits/caozhi.jpg';
+    if (id === 'custom_hero')  return 'assets/portraits/custom_default.jpg';
+
+    let chosen = 'custom_default';
+    if (EXTRA_WARRIOR_LADIES.has(id)) chosen = pickFromPool(POOL_WARRIOR_LADY, id);
+    else if (EXTRA_BEAUTIES.has(id))  chosen = pickFromPool(POOL_BEAUTY, id);
+    else if (EXTRA_EMPERORS.has(id))  chosen = pickFromPool(POOL_EMPEROR, id);
+    else if (EXTRA_ELDERS.has(id))    chosen = pickFromPool(POOL_ELDER, id);
+    else if ((officer.int >= 80 || officer.pol >= 84) && (officer.war || 0) < 76) chosen = pickFromPool(POOL_STRATEGIST, id);
+    else if ((officer.war || 0) >= 88 && (officer.int || 0) < 78) chosen = pickFromPool(POOL_FIERCE, id);
+    else chosen = pickFromPool(POOL_GENERAL, id);
+
+    return `assets/portraits/${chosen}.jpg`;
   }
 
   function renderPortraitHtml(officer, sizeClass = 'sm', extraClass = '') {

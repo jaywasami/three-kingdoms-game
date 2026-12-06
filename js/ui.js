@@ -75,11 +75,23 @@
     }
 
     const badge = document.getElementById('title-custom-badge');
+    const enabledPacks = (customOfficerCfg && Array.isArray(customOfficerCfg.enabledPacks)) ? customOfficerCfg.enabledPacks : [];
+    const parts = [];
     if (customOfficerCfg && customOfficerCfg.enabled) {
       const modeText = customOfficerCfg.mode === 'new_faction'
         ? `自立勢力「${customOfficerCfg.factionName}」`
         : '加入所選勢力';
-      badge.textContent = `已設定自創武將：${customOfficerCfg.name}（統${customOfficerCfg.lea}/武${customOfficerCfg.war}/智${customOfficerCfg.int}）— ${modeText}`;
+      parts.push(`自創武將：${customOfficerCfg.name}（${modeText}）`);
+    }
+    if (enabledPacks.length > 0) {
+      const packNames = enabledPacks
+        .map(pid => (GameData.OFFICER_PACKS || []).find(p => p.id === pid)?.eraTag)
+        .filter(Boolean)
+        .join('・');
+      parts.push(`已啟用名將包：${packNames}（+${enabledPacks.length * 15} 位）`);
+    }
+    if (parts.length > 0) {
+      badge.textContent = parts.join(' ｜ ');
       badge.classList.remove('hidden');
     } else {
       badge.classList.add('hidden');
@@ -199,19 +211,26 @@
     }
 
     const note = document.getElementById('setup-custom-note');
+    const enabledPacks = (customOfficerCfg && Array.isArray(customOfficerCfg.enabledPacks)) ? customOfficerCfg.enabledPacks : [];
+    const noteParts = [];
     if (customOfficerCfg && customOfficerCfg.enabled) {
-      note.textContent = customOfficerCfg.mode === 'new_faction'
-        ? `✓ 自創勢力【${customOfficerCfg.factionName}】準備就緒`
-        : `✓ 自創武將【${customOfficerCfg.name}】將隨你加入【${GameData.FACTIONS_META[setupFactionId].name}】陣營`;
-    } else {
-      note.textContent = '小提示：點選右上角可隨時設定「自創武將／自創勢力」';
+      noteParts.push(customOfficerCfg.mode === 'new_faction'
+        ? `✓ 自創勢力【${customOfficerCfg.factionName}】`
+        : `✓ 自創武將【${customOfficerCfg.name}】加入【${GameData.FACTIONS_META[setupFactionId].name}】`);
     }
+    if (enabledPacks.length > 0) {
+      const pTags = enabledPacks.map(pid => (GameData.OFFICER_PACKS || []).find(p => p.id === pid)?.eraTag).filter(Boolean).join('・');
+      noteParts.push(`🌟 名將包：${pTags}（共 ${210 + enabledPacks.length * 15} 位武將）`);
+    }
+    note.textContent = noteParts.length > 0
+      ? noteParts.join(' ｜ ')
+      : `本局將有 210 位三國名將登場！點右上角可加選「秦漢／唐宋／明清名將包」或自創武將`;
   }
 
-  // ==================== 自創武將設定彈窗 ====================
+  // ==================== 自創武將與歷代名將包設定彈窗 ====================
   function openCustomOfficerModal(onSaved) {
-    const cfg = customOfficerCfg ? { ...customOfficerCfg } : {
-      enabled: true,
+    const cfg = customOfficerCfg ? {
+      enabled: false,
       name: '龍吟',
       factionName: '龍吟軍',
       mode: 'new_faction',
@@ -219,99 +238,154 @@
       color: GameData.CUSTOM_COLORS[0],
       lea: 85, war: 88, int: 78, pol: 74, cha: 85,
       troop: 'cavalry',
-      skill: 'shenjiang'
+      skill: 'shenjiang',
+      enabledPacks: [],
+      packDeployMode: 'free',
+      ...customOfficerCfg
+    } : {
+      enabled: false,
+      name: '龍吟',
+      factionName: '龍吟軍',
+      mode: 'new_faction',
+      startCityId: 'shouchun',
+      color: GameData.CUSTOM_COLORS[0],
+      lea: 85, war: 88, int: 78, pol: 74, cha: 85,
+      troop: 'cavalry',
+      skill: 'shenjiang',
+      enabledPacks: [],
+      packDeployMode: 'free'
     };
 
     const BUDGET = 410;
     const startCities = ['shouchun', 'wancheng', 'hanzhong', 'changsha'];
+    const packs = GameData.OFFICER_PACKS || [];
+    const selectedPacks = new Set(Array.isArray(cfg.enabledPacks) ? cfg.enabledPacks : []);
 
     const bodyHtml = `
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="co-enabled" ${cfg.enabled ? 'checked' : ''} />
-          啟用自創武將（開局時自動登場）
-        </label>
-      </div>
-      <div class="stat-slider-grid" style="margin-bottom:12px;">
-        <div class="form-group" style="margin:0;">
-          <label>武將姓名</label>
-          <input type="text" id="co-name" class="form-input" maxlength="6" value="${cfg.name}" placeholder="請輸入名字" />
+      <div class="pack-section">
+        <div class="pack-section-head">
+          <h4>🌟 一、歷代與明清名將包（自由勾選是否加入！）</h4>
+          <div class="pack-quick-btns">
+            <button type="button" class="mp-btn mp-btn-accent" id="co-packs-all">✨ 全選 4 大包（+60位）</button>
+            <button type="button" class="mp-btn" id="co-packs-none">全部不加</button>
+          </div>
         </div>
-        <div class="form-group" style="margin:0;">
-          <label>登場方式</label>
-          <select id="co-mode" class="form-select">
-            <option value="new_faction" ${cfg.mode === 'new_faction' ? 'selected' : ''}>自立為王（創立全新勢力）</option>
-            <option value="join_faction" ${cfg.mode === 'join_faction' ? 'selected' : ''}>加入所選勢力（當大將／軍師）</option>
+        <div id="co-pack-total" class="pack-total-banner"></div>
+        <div class="pack-card-grid">
+          ${packs.map(pk => {
+            const on = selectedPacks.has(pk.id);
+            return `
+              <button type="button" class="pack-toggle-card ${on ? 'selected' : ''}" data-pack-id="${pk.id}">
+                <span class="mp-check">${on ? '✓' : ''}</span>
+                <div class="pack-card-body">
+                  <div class="pack-card-title">${pk.icon} ${pk.name} <span class="era-tag era-${pk.eraTag}">+${pk.officers.length}位</span></div>
+                  <div class="pack-card-desc">${pk.desc}</div>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <div class="form-group" style="margin:10px 0 0;">
+          <label>名將包登場方式（有勾選上方名將包才生效）</label>
+          <select id="co-pack-deploy" class="form-select">
+            <option value="free" ${cfg.packDeployMode === 'free' ? 'selected' : ''}>🌿 分散各城當在野名將（自己探索招攬最有趣！）</option>
+            <option value="player" ${cfg.packDeployMode === 'player' ? 'selected' : ''}>👑 全部直接加入我方麾下（開局組全明星夢幻隊！）</option>
+            <option value="random" ${cfg.packDeployMode === 'random' ? 'selected' : ''}>🔥 隨機分散到天下各勢力（歷代群雄大亂鬥！）</option>
           </select>
         </div>
       </div>
 
-      <div id="co-new-faction-box" class="stat-slider-grid" style="margin-bottom:12px;">
-        <div class="form-group" style="margin:0;">
-          <label>自創勢力名稱</label>
-          <input type="text" id="co-faction-name" class="form-input" maxlength="8" value="${cfg.factionName || (cfg.name + '軍')}" />
+      <div class="custom-hero-section">
+        <h4 style="color:#8f2318;margin:0 0 8px;">⚔️ 二、自創武將／自創勢力（選填）</h4>
+        <div class="form-group">
+          <label style="display:flex;align-items:center;gap:8px;font-size:16px;cursor:pointer;">
+            <input type="checkbox" id="co-enabled" style="width:20px;height:20px;accent-color:#a82820;" ${cfg.enabled ? 'checked' : ''} />
+            <span>啟用自創武將（不勾也可單獨使用上面的名將包！）</span>
+          </label>
         </div>
-        <div class="form-group" style="margin:0;">
-          <label>起家城池</label>
-          <select id="co-start-city" class="form-select">
-            ${startCities.map(cid => {
-              const c = GameData.CITIES.find(x => x.id === cid);
-              return `<option value="${cid}" ${cfg.startCityId === cid ? 'selected' : ''}>${c.name}（${c.region}・${c.tier}）</option>`;
-            }).join('')}
-          </select>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label>選擇旗幟顏色</label>
-        <div class="color-picker-row" id="co-colors">
-          ${GameData.CUSTOM_COLORS.map(col => `
-            <button type="button" class="color-swatch ${col === cfg.color ? 'selected' : ''}" data-color="${col}" style="background:${col}"></button>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label>五項能力分配（剩餘點數：<strong id="co-remain" style="color:#a82820;">0</strong> 點，總上限 ${BUDGET} 點）</label>
-        <div class="stat-slider-grid">
-          ${[
-            ['lea', '統率（帶兵攻防）'],
-            ['war', '武力（單挑衝鋒）'],
-            ['int', '智力（火攻計謀）'],
-            ['pol', '政治（種田經商）'],
-            ['cha', '魅力（徵兵登庸）']
-          ].map(([key, label]) => `
-            <div class="stat-slider-item">
-              <div class="stat-slider-head"><span>${label}</span><strong id="co-val-${key}">${cfg[key]}</strong></div>
-              <input type="range" id="co-rng-${key}" min="30" max="100" value="${cfg[key]}" style="width:100%;accent-color:#a82820;" />
+        <div id="co-hero-fields">
+          <div class="stat-slider-grid" style="margin-bottom:12px;">
+            <div class="form-group" style="margin:0;">
+              <label>武將姓名</label>
+              <input type="text" id="co-name" class="form-input" maxlength="6" value="${cfg.name}" placeholder="請輸入名字" />
             </div>
-          `).join('')}
-        </div>
-      </div>
+            <div class="form-group" style="margin:0;">
+              <label>登場方式</label>
+              <select id="co-mode" class="form-select">
+                <option value="new_faction" ${cfg.mode === 'new_faction' ? 'selected' : ''}>自立為王（創立全新勢力）</option>
+                <option value="join_faction" ${cfg.mode === 'join_faction' ? 'selected' : ''}>加入所選勢力（當大將／軍師）</option>
+              </select>
+            </div>
+          </div>
 
-      <div class="stat-slider-grid">
-        <div class="form-group" style="margin:0;">
-          <label>擅長兵種</label>
-          <select id="co-troop" class="form-select">
-            <option value="cavalry" ${cfg.troop === 'cavalry' ? 'selected' : ''}>🐎 騎兵（衝鋒最強）</option>
-            <option value="infantry" ${cfg.troop === 'infantry' ? 'selected' : ''}>🛡️ 步兵（攻守穩健）</option>
-            <option value="archer" ${cfg.troop === 'archer' ? 'selected' : ''}>🏹 弓兵（遠距壓制）</option>
-          </select>
-        </div>
-        <div class="form-group" style="margin:0;">
-          <label>專屬特技</label>
-          <select id="co-skill" class="form-select">
-            ${Object.values(GameData.SKILLS).map(sk => `
-              <option value="${sk.id}" ${cfg.skill === sk.id ? 'selected' : ''}>【${sk.name}】${sk.desc.slice(0, 18)}…</option>
-            `).join('')}
-          </select>
+          <div id="co-new-faction-box" class="stat-slider-grid" style="margin-bottom:12px;">
+            <div class="form-group" style="margin:0;">
+              <label>自創勢力名稱</label>
+              <input type="text" id="co-faction-name" class="form-input" maxlength="8" value="${cfg.factionName || (cfg.name + '軍')}" />
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>起家城池</label>
+              <select id="co-start-city" class="form-select">
+                ${startCities.map(cid => {
+                  const c = GameData.CITIES.find(x => x.id === cid);
+                  return `<option value="${cid}" ${cfg.startCityId === cid ? 'selected' : ''}>${c.name}（${c.region}・${c.tier}）</option>`;
+                }).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>選擇旗幟顏色</label>
+            <div class="color-picker-row" id="co-colors">
+              ${GameData.CUSTOM_COLORS.map(col => `
+                <button type="button" class="color-swatch ${col === cfg.color ? 'selected' : ''}" data-color="${col}" style="background:${col}"></button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>五項能力分配（剩餘點數：<strong id="co-remain" style="color:#a82820;">0</strong> 點，總上限 ${BUDGET} 點）</label>
+            <div class="stat-slider-grid">
+              ${[
+                ['lea', '統率（帶兵攻防）'],
+                ['war', '武力（單挑衝鋒）'],
+                ['int', '智力（火攻計謀）'],
+                ['pol', '政治（種田經商）'],
+                ['cha', '魅力（徵兵登庸）']
+              ].map(([key, label]) => `
+                <div class="stat-slider-item">
+                  <div class="stat-slider-head"><span>${label}</span><strong id="co-val-${key}">${cfg[key]}</strong></div>
+                  <input type="range" id="co-rng-${key}" min="30" max="100" value="${cfg[key]}" style="width:100%;accent-color:#a82820;" />
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="stat-slider-grid">
+            <div class="form-group" style="margin:0;">
+              <label>擅長兵種</label>
+              <select id="co-troop" class="form-select">
+                <option value="cavalry" ${cfg.troop === 'cavalry' ? 'selected' : ''}>🐎 騎兵（衝鋒最強）</option>
+                <option value="infantry" ${cfg.troop === 'infantry' ? 'selected' : ''}>🛡️ 步兵（攻守穩健）</option>
+                <option value="archer" ${cfg.troop === 'archer' ? 'selected' : ''}>🏹 弓兵（遠距壓制）</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>專屬特技</label>
+              <select id="co-skill" class="form-select">
+                ${Object.values(GameData.SKILLS).map(sk => `
+                  <option value="${sk.id}" ${cfg.skill === sk.id ? 'selected' : ''}>【${sk.name}】${sk.desc.slice(0, 18)}…</option>
+                `).join('')}
+              </select>
+            </div>
+          </div>
         </div>
       </div>
     `;
 
-    openModal('自創武將／自創勢力', bodyHtml, [
+    openModal('🌟 自創武將／歷代與明清名將包', bodyHtml, [
       {
-        text: '清除自創設定',
+        text: '重設全部',
         cls: 'btn-ghost',
         onClick: () => {
           customOfficerCfg = null;
@@ -323,7 +397,7 @@
       },
       { text: '取消', cls: 'btn-outline', onClick: closeModal },
       {
-        text: '儲存自創武將',
+        text: '儲存設定',
         cls: 'btn-primary',
         onClick: () => {
           const name = (document.getElementById('co-name').value || '').trim() || '無名豪傑';
@@ -341,7 +415,9 @@
             pol: parseInt(document.getElementById('co-rng-pol').value, 10),
             cha: parseInt(document.getElementById('co-rng-cha').value, 10),
             troop: document.getElementById('co-troop').value,
-            skill: document.getElementById('co-skill').value
+            skill: document.getElementById('co-skill').value,
+            enabledPacks: Array.from(selectedPacks),
+            packDeployMode: document.getElementById('co-pack-deploy').value
           };
           customOfficerCfg = newCfg;
           GameEngine.saveCustomOfficer(newCfg);
@@ -353,7 +429,59 @@
       }
     ], { wide: true });
 
-    // 綁定互動
+    // 名將包勾選互動
+    function syncPackUI() {
+      let extraCount = 0;
+      document.querySelectorAll('.pack-toggle-card').forEach(card => {
+        const pid = card.dataset.packId;
+        const on = selectedPacks.has(pid);
+        card.classList.toggle('selected', on);
+        const chk = card.querySelector('.mp-check');
+        if (chk) chk.textContent = on ? '✓' : '';
+        if (on) {
+          const pk = packs.find(p => p.id === pid);
+          extraCount += pk ? pk.officers.length : 0;
+        }
+      });
+      const totalEl = document.getElementById('co-pack-total');
+      if (totalEl) {
+        totalEl.innerHTML = `開局總武將數：<strong>${GameData.OFFICERS.length}</strong> 位三國名將 ＋ <strong>${extraCount}</strong> 位歷代名將 ＝ <strong style="color:#a82820;font-size:18px;">${GameData.OFFICERS.length + extraCount} 位</strong>！`;
+      }
+    }
+
+    document.querySelectorAll('.pack-toggle-card').forEach(card => {
+      card.addEventListener('click', () => {
+        SoundFX.click();
+        const pid = card.dataset.packId;
+        if (selectedPacks.has(pid)) selectedPacks.delete(pid);
+        else selectedPacks.add(pid);
+        syncPackUI();
+      });
+    });
+
+    document.getElementById('co-packs-all').addEventListener('click', () => {
+      SoundFX.click();
+      packs.forEach(p => selectedPacks.add(p.id));
+      syncPackUI();
+    });
+
+    document.getElementById('co-packs-none').addEventListener('click', () => {
+      SoundFX.click();
+      selectedPacks.clear();
+      syncPackUI();
+    });
+    syncPackUI();
+
+    // 自創武將區域折疊顯示（未勾選時淡化但仍可隨時勾起）
+    const enChk = document.getElementById('co-enabled');
+    const heroFields = document.getElementById('co-hero-fields');
+    const syncHeroFields = () => {
+      heroFields.style.opacity = enChk.checked ? '1' : '0.52';
+    };
+    enChk.addEventListener('change', syncHeroFields);
+    syncHeroFields();
+
+    // 綁定能力拉桿互動
     const statKeys = ['lea', 'war', 'int', 'pol', 'cha'];
     function updateBudget(changedKey) {
       let sum = statKeys.reduce((s, k) => s + parseInt(document.getElementById('co-rng-' + k).value, 10), 0);
@@ -2028,22 +2156,108 @@
     });
   }
 
+  function openInGamePacksModal() {
+    const packs = GameData.OFFICER_PACKS || [];
+    const activeSet = new Set(state.activePacks || []);
+    const missingTK = GameData.OFFICERS.filter(o => !state.officers[o.id]).length;
+
+    const html = `
+      <div class="info-notice" style="margin-bottom:10px;">
+        不用重開新局！你可以在這局遊戲中隨時把「秦漢、唐宋、大明、大清」名將包加進來一起打天下！
+      </div>
+      ${missingTK > 0 ? `
+        <div class="pack-sync-box">
+          <div>
+            <strong>🎉 偵測到本存檔為舊版武將名單</strong>
+            <div style="font-size:13.5px;color:#5a4632;">可一鍵補齊新增的 <strong>${missingTK} 位</strong>三國名將（全三國達 210 位）！</div>
+          </div>
+          <button type="button" id="btn-sync-tk-offs" class="btn-primary" style="flex-shrink:0;">✨ 立即補齊</button>
+        </div>
+      ` : ''}
+      <div class="form-group" style="margin-bottom:10px;">
+        <label>選擇召喚進來的方式：</label>
+        <select id="ig-pack-deploy" class="form-select">
+          <option value="free">🌿 分散各城當在野名將（去各城探索招攬）</option>
+          <option value="player">👑 直接加入我方麾下（立刻就能派上陣！）</option>
+          <option value="random">🔥 隨機分散到天下各勢力（歷代大亂鬥！）</option>
+        </select>
+      </div>
+      <div class="pack-card-grid">
+        ${packs.map(pk => {
+          const joined = activeSet.has(pk.id) || pk.officers.every(o => !!state.officers[o.id]);
+          return `
+            <div class="pack-summon-card ${joined ? 'joined' : ''}">
+              <div class="pack-card-body">
+                <div class="pack-card-title">${pk.icon} ${pk.name} <span class="era-tag era-${pk.eraTag}">+${pk.officers.length}位</span></div>
+                <div class="pack-card-desc">${pk.desc}</div>
+              </div>
+              <button type="button" class="${joined ? 'btn-outline' : 'btn-primary'} pack-summon-btn" data-summon-pack="${pk.id}" ${joined ? 'disabled' : ''}>
+                ${joined ? '✓ 已在本局' : '➕ 加入本局'}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    openModal('🌟 召喚歷代與明清名將包', html, [
+      { text: '回名將錄', cls: 'btn-outline', onClick: openEncyclopediaModal },
+      { text: '關閉', cls: 'btn-secondary', onClick: closeModal }
+    ], { wide: true });
+
+    const syncBtn = document.getElementById('btn-sync-tk-offs');
+    if (syncBtn) {
+      syncBtn.addEventListener('click', () => {
+        const res = GameEngine.syncExpandedOfficersToState(state);
+        if (res.ok) SoundFX.recruit();
+        showToast(res.msg, 4200);
+        renderAll();
+        openInGamePacksModal();
+      });
+    }
+
+    document.querySelectorAll('[data-summon-pack]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const deployMode = document.getElementById('ig-pack-deploy').value;
+        const res = GameEngine.applyOfficerPackToState(state, btn.dataset.summonPack, deployMode);
+        if (res.ok) SoundFX.recruit();
+        showToast(res.msg, 4500);
+        renderAll();
+        openInGamePacksModal();
+      });
+    });
+  }
+
   function openEncyclopediaModal() {
     const all = Object.values(state.officers).sort((a, b) => (b.lea + b.war + b.int) - (a.lea + a.war + a.int));
+    const missingTK = GameData.OFFICERS.filter(o => !state.officers[o.id]).length;
     const html = `
+      <div class="ency-pack-banner">
+        <div>
+          <strong>本局共 ${all.length} 位名將</strong>
+          <div style="font-size:13px;color:#5a4632;">${missingTK > 0 ? `可補齊 +${missingTK} 位三國名將，` : ''}可隨時加選「秦漢・唐宋・大明・大清」歷代名將包！</div>
+        </div>
+        <button type="button" id="btn-open-ig-packs" class="btn-primary" style="flex-shrink:0;">🌟 召喚名將包</button>
+      </div>
       <div class="ency-filter">
-        <input type="text" id="ency-search" class="form-input" placeholder="搜尋武將姓名或特技（例如：諸葛亮、飛將）…" />
-        <select id="ency-faction" class="form-select" style="width:180px;">
+        <input type="text" id="ency-search" class="form-input" placeholder="搜尋武將姓名、朝代或特技（例如：諸葛亮、戚繼光、大明）…" />
+        <select id="ency-faction" class="form-select" style="width:190px;">
           <option value="all">全部武將（${all.length}位）</option>
           <option value="mine">我方麾下</option>
           <option value="free">在野未仕</option>
+          <option value="packs">🌟 歷代與明清名將</option>
           ${Object.values(state.factions).map(f => `<option value="${f.id}">${f.name}勢力</option>`).join('')}
         </select>
       </div>
       <div id="ency-grid" class="ency-grid"></div>
     `;
 
-    openModal('📜 三國名將錄', html, [{ text: '關閉', cls: 'btn-secondary', onClick: closeModal }], { wide: true });
+    openModal(`📜 名將錄（共 ${all.length} 位）`, html, [{ text: '關閉', cls: 'btn-secondary', onClick: closeModal }], { wide: true });
+
+    document.getElementById('btn-open-ig-packs').addEventListener('click', () => {
+      SoundFX.click();
+      openInGamePacksModal();
+    });
 
     function drawList() {
       const kw = (document.getElementById('ency-search').value || '').trim();
@@ -2051,10 +2265,12 @@
       const filtered = all.filter(o => {
         if (ff === 'mine' && o.factionId !== state.playerFaction) return false;
         if (ff === 'free' && o.factionId !== null) return false;
-        if (ff !== 'all' && ff !== 'mine' && ff !== 'free' && o.factionId !== ff) return false;
+        if (ff === 'packs' && !o.packId) return false;
+        if (ff !== 'all' && ff !== 'mine' && ff !== 'free' && ff !== 'packs' && o.factionId !== ff) return false;
         if (kw) {
           const skName = GameData.SKILLS[o.skill]?.name || '';
-          return o.name.includes(kw) || skName.includes(kw) || o.bio.includes(kw);
+          const era = o.eraTag || '三國';
+          return o.name.includes(kw) || skName.includes(kw) || era.includes(kw) || o.bio.includes(kw);
         }
         return true;
       });
@@ -2063,6 +2279,7 @@
         const eff = GameEngine.getEffectiveStats(state, o);
         const facName = o.factionId ? state.factions[o.factionId]?.name : '在野';
         const cityName = o.cityId ? state.cities[o.cityId]?.name : '未知';
+        const eraBadge = o.eraTag ? `<span class="era-tag era-${o.eraTag}">${o.eraTag}</span>` : '';
         const tRow = eff.items.length > 0
           ? `<div class="treasure-row">${eff.items.map(it => `<span class="treasure-pill">${it.icon}${it.name}</span>`).join('')}</div>`
           : '';
@@ -2072,6 +2289,7 @@
             <div class="officer-info">
               <div class="officer-name-line">
                 <span>${o.name}</span>
+                ${eraBadge}
                 <span class="skill-pill">${sk.name}</span>
                 <span style="margin-left:auto;font-size:11px;color:#7b6650;">${facName}・${cityName}</span>
               </div>

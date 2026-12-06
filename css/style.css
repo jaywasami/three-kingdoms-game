@@ -1988,6 +1988,178 @@ button:disabled {
   border-color: #8a1911;
 }
 
+/* ==================== 歷代與明清名將包介面樣式 ==================== */
+.pack-section {
+  background: linear-gradient(180deg, #fffdf5 0%, #f5e9ce 100%);
+  border: 1.5px solid #c68627;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.pack-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pack-section-head h4 {
+  margin: 0;
+  font-size: 16.5px;
+  color: #8a4a06;
+}
+
+.pack-quick-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pack-total-banner {
+  background: #fff8e6;
+  border: 1px solid #d4a44a;
+  border-radius: 7px;
+  padding: 8px 11px;
+  font-size: 15px;
+  color: var(--ink-primary);
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.pack-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.pack-toggle-card,
+.pack-summon-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: #fffcf5;
+  border: 2px solid #c9b086;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.pack-toggle-card.selected {
+  border-color: #b82c22;
+  background: #fff3dd;
+  box-shadow: 0 2px 10px rgba(184, 44, 34, 0.18);
+}
+
+.pack-toggle-card.selected .mp-check {
+  background: #b82c22;
+  border-color: #8a1911;
+}
+
+.pack-summon-card {
+  cursor: default;
+  justify-content: space-between;
+}
+
+.pack-summon-card.joined {
+  border-color: #4ca36d;
+  background: #eff9f2;
+}
+
+.pack-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pack-card-title {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.pack-card-desc {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.pack-summon-btn {
+  flex-shrink: 0;
+  min-height: 42px;
+  padding: 8px 13px !important;
+  font-size: 14.5px !important;
+}
+
+.era-tag {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #fffdf5;
+  background: #8a4a06;
+}
+
+.era-秦漢 { background: #8f2318; }
+.era-唐宋 { background: #266944; }
+.era-大明 { background: #b8670a; }
+.era-大清 { background: #25528a; }
+
+.custom-hero-section {
+  background: #faf3e3;
+  border: 1px solid rgba(138, 111, 77, 0.45);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.ency-pack-banner,
+.pack-sync-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f4e4c1 100%);
+  border: 1.5px solid #c68627;
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+
+@media (max-width: 860px) {
+  .pack-card-grid {
+    grid-template-columns: 1fr;
+  }
+  .pack-summon-card,
+  .ency-pack-banner,
+  .pack-sync-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pack-summon-btn,
+  #btn-open-ig-packs,
+  #btn-sync-tk-offs {
+    width: 100%;
+    min-height: 46px;
+    font-size: 16px !important;
+  }
+  .pack-card-title {
+    font-size: 16.5px;
+  }
+  .pack-card-desc {
+    font-size: 14px;
+  }
+}
+
 /* 戰場與單挑受擊震動特效 */
 @keyframes hitShake {
   0%, 100% { transform: translateX(0); }

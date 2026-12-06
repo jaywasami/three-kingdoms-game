@@ -153,13 +153,255 @@ window.GameData = (function () {
     ['yuanshu',  '袁術', 70, 56, 66, 62, 70, 'infantry', 'bawang',    '坐擁淮南富庶之地的仲家帝王。'],
     ['menghuo',  '孟獲', 82, 89, 44, 38, 82, 'infantry', 'huchi',     '七擒七縱的南蠻之王，豪爽英勇。'],
     ['zhurong',  '祝融', 80, 88, 60, 48, 84, 'cavalry',  'huoshen',   '火神後裔南蠻女王，飛刀百發百中。'],
-    ['zuoci',    '左慈', 68, 42, 98, 74, 86, 'archer',   'shensuan',  '深不可測的亂世奇人，精通遁甲仙術。']
+    ['zuoci',    '左慈', 68, 42, 98, 74, 86, 'archer',   'shensuan',  '深不可測的亂世奇人，精通遁甲仙術。'],
+
+    // ==================== 擴充三國名將 120 位（總計 210 位正統三國武將！） ====================
+    // 格式：[id, name, lea, war, int, pol, cha, troop, skill, bio, homeFaction, homeCity]
+    // 魏系擴充（30位）
+    ['caohong',    '曹洪', 82, 84, 62, 58, 72, 'cavalry',  'tiebi',     '捨命獻馬救曹操的曹氏宿將，驍勇善戰。', 'caocao', 'xuchang'],
+    ['caochun',    '曹純', 87, 84, 70, 62, 76, 'cavalry',  'feijiang',  '虎豹騎統帥，率精騎千里奔襲破敵無數。', 'caocao', 'xuchang'],
+    ['caozhen',    '曹真', 88, 82, 76, 74, 82, 'cavalry',  'shenjiang', '曹魏大司馬，屢次成功抵禦諸葛亮北伐。', 'caocao', 'changan'],
+    ['caoxiu',     '曹休', 80, 81, 68, 64, 74, 'cavalry',  'jixing',    '曹操讚為千里駒的曹氏猛將。', 'caocao', 'shouchun'],
+    ['caozhang',   '曹彰', 85, 93, 56, 46, 74, 'cavalry',  'wushuang',  '黃鬚兒曹彰，力能搏猛虎、平定北方烏桓。', 'caocao', 'ye'],
+    ['xiahoushang','夏侯尚', 83, 76, 78, 72, 76, 'cavalry', 'jixing',   '曹魏征南大將軍，智勇兼備的夏侯名將。', 'caocao', 'wancheng'],
+    ['xiahouba',   '夏侯霸', 82, 86, 66, 58, 74, 'cavalry', 'bawang',   '夏侯淵之子，勇猛剛烈的關中名將。', 'caocao', 'tianshui'],
+    ['xiahouwei',  '夏侯威', 78, 80, 68, 66, 74, 'infantry','tiebi',    '夏侯氏重將，鎮守邊疆治軍嚴謹。', 'caocao', 'changan'],
+    ['simashi',    '司馬師', 89, 74, 90, 90, 84, 'cavalry', 'guimou',   '司馬懿長子，深沉果決的曹魏權臣。', 'caocao', 'luoyang'],
+    ['simazhao',   '司馬昭', 86, 68, 89, 91, 82, 'infantry','guimou',   '司馬懿次子，運籌滅蜀奠定晉朝基業。', 'caocao', 'luoyang'],
+    ['wenyang',    '文鴦', 86, 96, 62, 48, 76, 'cavalry',  'wushuang',  '七進七出司馬師大營的三國後期第一猛將！', null, 'shouchun'],
+    ['haozhao',    '郝昭', 91, 82, 84, 72, 80, 'archer',   'tiebi',     '陳倉千人死守諸葛亮數萬大軍的守城神將！', 'caocao', 'changan'],
+    ['manchong',   '滿寵', 86, 66, 86, 88, 78, 'archer',   'tiebi',     '固守樊城與合肥新城的名臣名將。', 'caocao', 'xuchang'],
+    ['guohuai',    '郭淮', 88, 78, 84, 78, 80, 'archer',   'dongcha',   '長駐隴右多次識破蜀軍奇襲的魏國名將。', 'caocao', 'tianshui'],
+    ['wangshuang', '王雙', 78, 90, 42, 34, 58, 'cavalry',  'huchi',     '手舞六十斤大刀與流星錘的曹魏猛漢。', 'caocao', 'changan'],
+    ['xuzhi',      '徐質', 79, 86, 54, 46, 62, 'cavalry',  'bawang',    '開山大斧威力驚人的曹魏先鋒悍將。', 'caocao', 'tianshui'],
+    ['chentai',    '陳泰', 87, 78, 86, 84, 84, 'cavalry',  'dongcha',   '智勇雙全的雍州刺史，屢破姜維北伐。', 'caocao', 'tianshui'],
+    ['wangji',     '王基', 86, 76, 85, 84, 80, 'infantry', 'dongcha',   '文武兼資的曹魏名將，料敵極準。', 'caocao', 'shouchun'],
+    ['guanqiujian','毌丘儉', 85, 82, 76, 72, 78, 'cavalry', 'jixing',   '遠征遼東與高句麗刻石紀功的魏國虎將。', 'caocao', 'beiping'],
+    ['zhugedan',   '諸葛誕', 82, 76, 78, 78, 80, 'infantry','tiebi',    '淮南重鎮名將，素有威名。', 'caocao', 'shouchun'],
+    ['yanghu',     '羊祜', 92, 72, 88, 92, 95, 'infantry', 'renzheng',  '輕裘緩帶鎮守襄陽、以德服人的儒將典範。', null, 'xiangyang'],
+    ['duyu',       '杜預', 93, 74, 92, 94, 88, 'infantry', 'shensuan',  '破竹之勢平定江南的文武全才「杜武庫」。', null, 'luoyang'],
+    ['zhongyao',   '鐘繇', 64, 34, 86, 94, 88, 'archer',   'renzheng',  '楷書鼻祖兼曹魏太傅，治政理財極精。', 'caocao', 'changan'],
+    ['huaxin',     '華歆', 56, 30, 82, 90, 80, 'archer',   'renzheng',  '曹魏重臣，擅長內政與外交安撫。', 'caocao', 'xuchang'],
+    ['wanglang',   '王朗', 54, 28, 80, 88, 78, 'archer',   'renzheng',  '博學名士，曾任曹魏司徒掌理朝政。', 'caocao', 'luoyang'],
+    ['chenqun',    '陳群', 60, 26, 86, 96, 88, 'archer',   'renzheng',  '創立九品中正制的曹魏治國奇才。', 'caocao', 'xuchang'],
+    ['xinpi',      '辛毗', 62, 36, 84, 88, 82, 'archer',   'dongcha',   '直言敢諫的剛正名臣，常隨軍參贊軍機。', 'caocao', 'ye'],
+    ['yangxiu',    '楊修', 44, 22, 91, 80, 72, 'archer',   'guimou',    '才思敏捷過人的名門才子，擅解暗語奇謀。', 'caocao', 'changan'],
+    ['liuye',      '劉曄', 72, 42, 92, 84, 78, 'archer',   'huoshen',   '發明霹靂車攻城的曹魏奇謀軍師。', 'caocao', 'shouchun'],
+    ['xunyou',     '荀攸', 78, 36, 96, 88, 82, 'archer',   'shensuan',  '曹操軍師「謀主」，十二奇策料敵如神！', 'caocao', 'xuchang'],
+
+    // 蜀系擴充（28位）
+    ['wangping',   '王平', 89, 82, 78, 68, 78, 'infantry', 'tiebi',     '統領無當飛軍、力保街亭與漢中的蜀漢鐵壁名將。', 'liubei', 'hanzhong'],
+    ['masu',       '馬謖', 72, 62, 88, 76, 76, 'archer',   'guimou',    '才器過人、深通攻心之策的蜀漢參軍。', 'liubei', 'xiangyang'],
+    ['feiyi',      '費禕', 76, 40, 88, 94, 90, 'archer',   'renzheng',  '蜀漢四大名相之一，從容應變治國有方。', 'liubei', 'chengdu'],
+    ['dongyun',    '董允', 64, 34, 84, 91, 88, 'infantry', 'renzheng',  '剛正不阿的蜀漢賢臣，深得諸葛亮信賴。', 'liubei', 'chengdu'],
+    ['zhangyi_s',  '張翼', 84, 82, 72, 70, 76, 'infantry', 'tiebi',     '蜀漢後期重將，隨姜維多次北伐建功。', 'liubei', 'chengdu'],
+    ['zhangni',    '張嶷', 86, 84, 80, 76, 82, 'cavalry',  'shenjiang', '平定南中、忠勇雙全的蜀漢悍將。', 'liubei', 'jiangzhou'],
+    ['liaohua',    '廖化', 80, 81, 66, 60, 78, 'infantry', 'tiebi',     '歷經三國全程的忠義老將，老當益壯。', 'liubei', 'xiangyang'],
+    ['zhoucang',   '周倉', 76, 86, 52, 46, 74, 'infantry', 'huchi',     '為關羽扛青龍偃月刀的忠勇大漢，飛毛腿善水戰。', 'liubei', 'xuzhou'],
+    ['guansuo',    '關索', 82, 89, 68, 56, 84, 'cavalry',  'wushuang',  '關羽英俊三子，武藝高強、深受將士愛戴。', null, 'jiangling'],
+    ['baosanniang','鮑三娘', 78, 86, 68, 60, 88, 'cavalry', 'meiren',   '武藝超群的巾幗女俠，與關索並肩殺敵。', null, 'jiangling'],
+    ['zhangxingcai','張星彩', 80, 85, 72, 70, 90, 'infantry','tiebi',   '張飛之女，剛柔並濟、持槍盾守護蜀漢。', 'liubei', 'chengdu'],
+    ['xiahou_lady','夏侯氏', 52, 36, 74, 78, 88, 'archer',  'meiren',   '張飛賢妻，出身名門、賢淑通達。', 'liubei', 'xuzhou'],
+    ['mizhu',      '糜竺', 56, 30, 76, 90, 90, 'archer',   'renzheng',  '傾盡家財資助劉備起兵的徐州富商名臣。', 'liubei', 'xuzhou'],
+    ['mifang',     '糜芳', 68, 70, 56, 64, 62, 'infantry', 'tiebi',     '糜竺之弟，早年追隨劉備轉戰四方。', 'liubei', 'xuzhou'],
+    ['sunqian',    '孫乾', 54, 30, 80, 86, 90, 'archer',   'renzheng',  '劉備麾下首席外交使節，口才出眾。', 'liubei', 'xuzhou'],
+    ['jianyong',   '簡雍', 58, 38, 82, 85, 86, 'archer',   'renzheng',  '劉備同鄉摯友，風趣機敏、擅長勸降。', 'liubei', 'xuzhou'],
+    ['yiji',       '伊籍', 56, 28, 84, 88, 88, 'archer',   'renzheng',  '機警明敏的荊州名士，曾暗中救劉備脫險。', 'liubei', 'xiangyang'],
+    ['dengzhi',    '鄧芝', 76, 60, 86, 88, 92, 'archer',   'dongcha',   '出使東吳重修吳蜀同盟的鐵骨外交家。', 'liubei', 'chengdu'],
+    ['donghe',     '董和', 62, 34, 82, 92, 86, 'infantry', 'renzheng',  '清廉勤政的巴蜀良吏，諸葛亮極為敬重。', 'liubei', 'chengdu'],
+    ['liuba',      '劉巴', 52, 24, 88, 94, 76, 'archer',   'renzheng',  '發行直百錢穩定蜀漢財政的理財奇才。', null, 'changsha'],
+    ['liyan',      '李嚴', 86, 84, 78, 80, 72, 'infantry', 'tiebi',     '與諸葛亮同受託孤的蜀漢重將，統兵穩健。', 'liuzhang', 'jiangzhou'],
+    ['wuyi',       '吳懿', 83, 78, 72, 74, 78, 'cavalry',  'shenjiang', '蜀漢車騎將軍，鎮守漢中的資深名將。', 'liuzhang', 'chengdu'],
+    ['wuban',      '吳班', 80, 82, 66, 60, 74, 'cavalry',  'jixing',    '豪俠仗義、衝鋒在前的蜀漢勇將。', 'liubei', 'jiangzhou'],
+    ['chendao',    '陳到', 88, 88, 70, 62, 80, 'infantry', 'tiebi',     '統領「白毦兵」的劉備貼身禁衛名將，威名僅次趙雲！', 'liubei', 'xuzhou'],
+    ['shamoke',    '沙摩柯', 78, 88, 42, 32, 68, 'infantry','huchi',    '五溪蠻王，揮舞鐵蒺藜骨朵勇冠三軍。', null, 'jiangling'],
+    ['huojun',     '霍峻', 88, 78, 80, 72, 80, 'archer',   'tiebi',     '率數百兵死守葭萌關一年的守城奇將。', 'liubei', 'hanzhong'],
+    ['goufu',      '句扶', 82, 85, 64, 56, 76, 'infantry', 'wushuang',  '與王平齊名的蜀漢忠勇大將。', 'liubei', 'hanzhong'],
+    ['liufeng',    '劉封', 82, 85, 64, 56, 70, 'cavalry',  'bawang',    '劉備義子，武藝出眾、擅長急襲作戰。', 'liubei', 'xiangyang'],
+
+    // 吳系擴充（26位）
+    ['zhuran',     '朱然', 88, 80, 82, 74, 78, 'archer',   'tiebi',     '江陵苦守半年擊退魏軍的東吳鐵壁名將。', 'sunce', 'wujun'],
+    ['zhuhuan',    '朱桓', 87, 85, 78, 68, 76, 'infantry', 'shenjiang', '濡須口以少勝多大破曹仁的江東猛將。', 'sunce', 'jianye'],
+    ['panzhang',   '潘璋', 82, 84, 68, 56, 64, 'cavalry',  'jixing',    '擅長奇襲追擊的東吳悍將。', 'sunce', 'wujun'],
+    ['jiangqin',   '蔣欽', 83, 84, 70, 66, 78, 'archer',   'baima',     '江東十二虎臣之一，折節讀書成大器。', 'sunce', 'jianye'],
+    ['dongxi',     '董襲', 82, 87, 58, 52, 74, 'infantry', 'huchi',     '身長八尺、力斬黃祖水軍大將的江東壯士。', 'sunce', 'chaisang'],
+    ['chenwu',     '陳武', 82, 88, 56, 48, 76, 'infantry', 'wushuang',  '廬江精銳統帥，捨身護主血戰沙場。', 'sunce', 'jianye'],
+    ['lingcao',    '凌操', 82, 86, 60, 52, 76, 'cavalry',  'jixing',    '凌統之父，每戰身先士卒的江東先鋒。', 'sunce', 'wujun'],
+    ['heqi',       '賀齊', 87, 84, 78, 76, 80, 'infantry', 'bawang',    '裝備華麗精良、平定山越百戰百勝的吳將。', 'sunce', 'wujun'],
+    ['quancong',   '全琮', 82, 78, 76, 78, 84, 'infantry', 'renzheng',  '散財濟民、深受江東士民愛戴的吳國大司馬。', 'sunce', 'wujun'],
+    ['lukang',     '陸抗', 94, 76, 92, 88, 90, 'archer',   'shensuan',  '陸遜之子，三國最後一位頂尖名將，鎮守荊州！', 'sunce', 'jianye'],
+    ['zhugeke',    '諸葛恪', 82, 56, 90, 78, 76, 'archer',  'guimou',   '才思機敏、東興大捷破魏的東吳奇才。', 'sunce', 'jianye'],
+    ['zhugejin',   '諸葛瑾', 72, 42, 84, 88, 92, 'archer',  'renzheng', '諸葛亮之兄，忠厚寬和的東吳重臣。', 'sunce', 'jianye'],
+    ['buzhi',      '步騭', 78, 52, 86, 90, 88, 'archer',   'renzheng',  '平定交州、清雅有度的東吳丞相。', 'sunce', 'chaisang'],
+    ['guyong',     '顧雍', 62, 28, 85, 94, 88, 'archer',   'renzheng',  '沉默寡言卻治國十九載穩若磐石的東吳丞相。', 'sunce', 'wujun'],
+    ['kanze',      '闞澤', 54, 28, 88, 86, 82, 'archer',   'lianhuan',  '赤壁獻詐降書瞞過曹操的江東智士。', 'sunce', 'chaisang'],
+    ['zhanghong',  '張紘', 60, 26, 88, 94, 88, 'archer',   'renzheng',  '與張昭並稱「江東二張」的頂級治政謀臣。', 'sunce', 'jianye'],
+    ['yufan',      '虞翻', 62, 46, 87, 82, 72, 'archer',   'dongcha',   '精通易經醫術、直言敢諫的會稽名士。', 'sunce', 'wujun'],
+    ['yanjun',     '嚴畯', 54, 26, 82, 88, 86, 'archer',   'renzheng',  '謙遜純儒，深諳典籍與地方治理。', 'sunce', 'jianye'],
+    ['sunjian',    '孫堅', 93, 93, 76, 72, 90, 'cavalry',  'bawang',    '江東猛虎！破黃巾、斬華雄的孫氏開基霸主！', null, 'changsha'],
+    ['sunjing',    '孫靜', 78, 70, 78, 80, 82, 'infantry', 'tiebi',     '孫堅之弟，獻計助孫策奇襲取江東。', 'sunce', 'wujun'],
+    ['sunhuan',    '孫桓', 84, 82, 74, 68, 78, 'infantry', 'tiebi',     '夷陵死守夷道立下大功的江東少將。', 'sunce', 'chaisang'],
+    ['sunshao',    '孫韶', 84, 82, 74, 72, 80, 'cavalry',  'jixing',    '久鎮廣陵、善用間諜奇襲的東吳宗室名將。', 'sunce', 'jianye'],
+    ['liuzan',     '留贊', 84, 88, 62, 54, 78, 'infantry', 'wushuang',  '出戰必高歌鼓氣、百戰勇猛的東吳奇將。', 'sunce', 'wujun'],
+    ['zhuju',      '朱據', 78, 78, 74, 78, 84, 'infantry', 'renzheng',  '文武雙全、忠直愛民的江東名臣。', 'sunce', 'jianye'],
+    ['zhangcheng', '張承', 80, 74, 80, 80, 84, 'archer',   'dongcha',   '張昭長子，能識拔人才的江東名將。', 'sunce', 'jianye'],
+    ['zhuzhi',     '朱治', 80, 74, 76, 82, 84, 'infantry', 'renzheng',  '追隨孫堅父子三代的江東開國元老。', 'sunce', 'wujun'],
+
+    // 袁紹／河北／公孫瓚／黑山軍擴充（12位）
+    ['shenpei',    '審配', 84, 70, 85, 86, 74, 'archer',   'tiebi',     '誓死固守鄴城不降的河北鐵血忠臣。', 'yuanshao', 'ye'],
+    ['guotu',      '郭圖', 58, 36, 82, 76, 62, 'archer',   'guimou',    '長於權謀獻策的袁紹帳下謀士。', 'yuanshao', 'ye'],
+    ['fengji',     '逢紀', 64, 40, 84, 80, 68, 'archer',   'lianhuan',  '智計多端、助袁紹奪取冀州的謀士。', 'yuanshao', 'ye'],
+    ['xuyou',      '許攸', 56, 30, 89, 74, 58, 'archer',   'guimou',    '獻計奇襲烏巢一舉改寫官渡戰局的奇謀士。', 'yuanshao', 'ye'],
+    ['chunyuqiong','淳于瓊', 74, 78, 56, 52, 64, 'infantry','huchi',    '曾任西園八校尉的河北宿將。', 'yuanshao', 'ye'],
+    ['gaolan',     '高覽', 83, 86, 64, 54, 70, 'cavalry',  'shenjiang', '河北四庭柱之一，武藝剛猛穩重。', 'yuanshao', 'ye'],
+    ['yuantan',    '袁譚', 78, 78, 66, 64, 74, 'cavalry',  'bawang',    '袁紹長子，駐守青州好武尚勇。', 'yuanshao', 'ye'],
+    ['yuanxi',     '袁熙', 72, 64, 70, 72, 76, 'archer',   'renzheng',  '袁紹次子，幽州刺史、性情溫雅。', 'yuanshao', 'beiping'],
+    ['yuanshang',  '袁尚', 76, 78, 68, 66, 80, 'cavalry',  'bawang',    '袁紹幼子，相貌俊美、頗有勇力。', 'yuanshao', 'ye'],
+    ['quyi',       '麴義', 88, 86, 70, 52, 64, 'archer',   'baima',     '統率八百先登死士大破白馬義從的河北名將！', 'yuanshao', 'ye'],
+    ['yangang',    '嚴綱', 78, 80, 60, 54, 70, 'cavalry',  'baima',     '公孫瓚帳下先鋒，率白馬精騎征戰幽州。', 'yuanshao', 'beiping'],
+    ['zhangyan',   '張燕', 84, 86, 68, 58, 78, 'infantry', 'jixing',    '飛燕張燕！統率黑山百萬義軍的輕捷猛將。', null, 'beiping'],
+
+    // 董卓／呂布／張繡／袁術／荊益漢中南蠻在野（24位）
+    ['liru',       '李儒', 70, 32, 94, 84, 54, 'archer',   'guimou',    '董卓首席毒士，深諳權謀與奇計。', 'dongzhuo', 'changan'],
+    ['lijue',      '李傕', 76, 80, 56, 40, 48, 'cavalry',  'huchi',     '西涼飛熊軍頭領，兇悍善戰。', 'dongzhuo', 'changan'],
+    ['guosi',      '郭氾', 74, 81, 52, 38, 46, 'cavalry',  'huchi',     '西涼悍將，與李傕並稱關中惡狼。', 'dongzhuo', 'changan'],
+    ['zhangji',    '張濟', 78, 76, 66, 62, 68, 'cavalry',  'jixing',    '西涼老將，治軍頗有章法。', 'dongzhuo', 'wancheng'],
+    ['zhangxiu',   '張繡', 87, 88, 76, 66, 78, 'cavalry',  'feijiang',  '北地槍王！宛城一戰令曹操險些喪命。', null, 'wancheng'],
+    ['hucheer',    '胡車兒', 74, 88, 48, 36, 58, 'infantry','jixing',   '力能負五百斤、日行七百里的西涼奇俠。', null, 'wancheng'],
+    ['zangba',     '臧霸', 85, 86, 72, 68, 78, 'infantry', 'shenjiang', '泰山群雄之首，驍勇有謀的青徐猛將。', 'lubu', 'xiapi'],
+    ['haomeng',    '郝萌', 74, 80, 48, 42, 58, 'cavalry',  'huchi',     '呂布帳下八健將之一，衝鋒悍勇。', 'lubu', 'xiapi'],
+    ['caoxing',    '曹性', 74, 80, 56, 46, 60, 'archer',   'baima',     '箭術超群、曾一箭射中夏侯惇的呂布神射手。', 'lubu', 'xiapi'],
+    ['jiling',     '紀靈', 82, 86, 60, 52, 70, 'cavalry',  'wushuang',  '手持五十斤三尖兩刃刀的袁術第一大將。', 'lubu', 'shouchun'],
+    ['zhangxun',   '張勳', 76, 76, 60, 56, 66, 'infantry', 'tiebi',     '淮南大將，統兵穩重。', 'lubu', 'shouchun'],
+    ['qiaorui',    '橋蕤', 76, 78, 58, 54, 66, 'infantry', 'bawang',    '淮南猛將，曾為先鋒屢戰沙場。', 'lubu', 'shouchun'],
+    ['zhanglu',    '張魯', 78, 58, 82, 86, 86, 'archer',   'renzheng',  '五斗米道師君，割據漢中三十年政通人和。', null, 'hanzhong'],
+    ['yanpu',      '閻圃', 64, 38, 86, 86, 80, 'archer',   'dongcha',   '張魯首席謀士，識時務善謀斷。', null, 'hanzhong'],
+    ['pangxi',     '龐羲', 74, 62, 78, 82, 80, 'archer',   'renzheng',  '巴西太守，老練沉穩的益州名臣。', 'liuzhang', 'jiangzhou'],
+    ['huangquan',  '黃權', 84, 66, 89, 88, 84, 'archer',   'dongcha',   '文武兼備、眼光極遠的巴蜀名臣名將。', 'liuzhang', 'chengdu'],
+    ['wanglei',    '王累', 54, 34, 82, 86, 84, 'infantry', 'renzheng',  '倒懸城門死諫劉璋的益州忠烈名士。', 'liuzhang', 'chengdu'],
+    ['wulan',      '吳蘭', 78, 83, 56, 48, 66, 'cavalry',  'jixing',    '悍勇剛烈的巴蜀先鋒猛將。', 'liuzhang', 'hanzhong'],
+    ['leitong',    '雷銅', 78, 84, 54, 46, 66, 'cavalry',  'wushuang',  '力大勇猛的蜀中虎將。', 'liuzhang', 'chengdu'],
+    ['kuailiang',  '蒯良', 66, 30, 90, 90, 86, 'archer',   'renzheng',  '助劉表單騎定荊州的儒雅大謀士。', 'liubiao', 'xiangyang'],
+    ['kuaiyue',    '蒯越', 70, 38, 91, 86, 78, 'archer',   'guimou',    '奇謀百出、平定荊州群盜的智囊。', 'liubiao', 'xiangyang'],
+    ['caifuren',   '蔡夫人', 50, 26, 78, 76, 86, 'archer', 'meiren',    '荊州名門女傑，擅長宮廷縱橫之術。', 'liubiao', 'xiangyang'],
+    ['muludawang', '木鹿大王', 82, 84, 72, 40, 74, 'cavalry','huoshen', '八納洞主，擅驅猛獸與奇法助陣的南蠻奇將。', null, 'chengdu'],
+    ['wutugu',     '兀突骨', 84, 94, 36, 28, 68, 'infantry', 'tiebi',   '烏戈國主，率刀槍不入藤甲兵的十二尺巨人！', null, 'chengdu']
   ];
 
   const OFFICERS = OFFICERS_RAW.map(r => ({
     id: r[0], name: r[1],
     lea: r[2], war: r[3], int: r[4], pol: r[5], cha: r[6],
-    troop: r[7], skill: r[8], bio: r[9]
+    troop: r[7], skill: r[8], bio: r[9],
+    homeFaction: r[10] !== undefined ? r[10] : undefined,
+    homeCity: r[11] !== undefined ? r[11] : undefined
+  }));
+
+  // ==================== 4 大可選歷代與明清名將武將包（共 60 位！全數開啟可達 270 位名將！） ====================
+  const OFFICER_PACKS = [
+    {
+      id: 'pack_qinhan',
+      name: '春秋戰國・秦漢名將包',
+      eraTag: '秦漢',
+      icon: '⚔️',
+      desc: '白起、王翦、孫武、項羽、韓信、張良、霍去病、衛青、虞姬等 15 位千古軍神與謀聖！',
+      officers: [
+        ['qh_baiqi',     '白起',   99, 92, 92, 64, 74, 'infantry', 'shenjiang', '戰國四大名將之首「人屠」，長平之戰百戰無敗！'],
+        ['qh_wangjian',  '王翦',   96, 84, 90, 82, 84, 'infantry', 'tiebi',     '滅趙吞楚一統六國的秦國老將，用兵沉穩老辣。'],
+        ['qh_lianpo',    '廉頗',   93, 91, 78, 68, 86, 'infantry', 'tiebi',     '趙國鐵壁名將，老當益壯、負荊請罪傳為佳話。'],
+        ['qh_limu',      '李牧',   97, 89, 93, 82, 90, 'cavalry',  'dongcha',   '大破匈奴、死守趙國的戰國絕代軍神！'],
+        ['qh_sunwu',     '孫武',   98, 74, 100, 92, 92,'archer',   'shensuan',  '兵聖孫子！著《孫子兵法》，知己知彼百戰不殆！'],
+        ['qh_wuqi',      '吳起',   96, 86, 95, 94, 84, 'infantry', 'shenjiang', '治軍練兵天下第一的戰國兵家亞聖。'],
+        ['qh_xiangyu',   '項羽',   95, 100, 74, 48, 92,'cavalry',  'wushuang',  '西楚霸王！力拔山兮氣蓋世，破釜沉舟無人能敵！'],
+        ['qh_hanxin',    '韓信',   100, 82, 98, 72, 82,'cavalry',  'shensuan',  '兵仙韓信！明修棧道、背水一戰、十面埋伏用兵如神！'],
+        ['qh_zhangliang','張良',   78, 42, 100, 95, 94,'archer',   'shensuan',  '謀聖張良！運籌帷幄之中，決勝千里之外！'],
+        ['qh_xiaohe',    '蕭何',   72, 34, 92, 100, 94,'infantry', 'renzheng',  '漢初第一名相，鎮撫關中糧餉源源不絕！'],
+        ['qh_weiqing',   '衛青',   96, 88, 86, 82, 92, 'cavalry',  'shenjiang', '七出漠北大破匈奴的大漢帝國雙璧之一！'],
+        ['qh_huoqubing', '霍去病', 97, 96, 86, 66, 90, 'cavalry',  'feijiang',  '封狼居胥冠軍侯！八百輕騎橫掃大漠的戰神！'],
+        ['qh_liguang',   '李廣',   86, 95, 76, 62, 90, 'archer',   'baima',     '漢之飛將軍！箭射沒羽、威震匈奴數十年。'],
+        ['qh_chenping',  '陳平',   72, 46, 96, 88, 86, 'archer',   'guimou',    '六出奇計定天下的漢初奇謀大將！'],
+        ['qh_yuji',      '虞姬',   62, 52, 82, 78, 99, 'archer',   'meiren',    '傾國傾城的霸王紅顏，深情剛烈千古流芳。']
+      ]
+    },
+    {
+      id: 'pack_tangsong',
+      name: '隋唐・宋元名將包',
+      eraTag: '唐宋',
+      icon: '🐉',
+      desc: '李世民、李靖、秦瓊、薛仁貴、花木蘭、岳飛、韓世忠、成吉思汗等 15 位盛世戰神！',
+      officers: [
+        ['ts_lishimin',  '李世民', 99, 90, 94, 98, 99, 'cavalry',  'bawang',    '天可汗唐太宗！親率玄甲鐵騎橫掃群雄開創貞觀盛世！'],
+        ['ts_lijing',    '李靖',   98, 86, 96, 88, 88, 'cavalry',  'shensuan',  '大唐軍神衛國公！雪夜奔襲滅東突厥！'],
+        ['ts_qinqiong',  '秦瓊',   88, 95, 74, 68, 90, 'cavalry',  'shenjiang', '雙鐧萬人敵的凌煙閣名將，忠義仁勇傳奇門神。'],
+        ['ts_yuchigong', '尉遲恭', 86, 96, 64, 56, 80, 'cavalry',  'huchi',     '單鞭奪槊救太宗的大唐第一猛將！'],
+        ['ts_chengyaojin','程咬金', 82, 89, 68, 66, 88,'cavalry',  'bawang',    '三板斧威震瓦崗的福將混世魔王！'],
+        ['ts_xuerengui', '薛仁貴', 93, 96, 82, 68, 88, 'archer',   'baima',     '白袍小將三箭定天山，弓馬武藝冠絕盛唐！'],
+        ['ts_guoziyi',   '郭子儀', 96, 84, 90, 92, 96, 'cavalry',  'renzheng',  '再造大唐社稷的汾陽王，單騎退回紇！'],
+        ['ts_huamulan',  '花木蘭', 88, 92, 82, 74, 94, 'cavalry',  'jixing',    '代父從軍十二載、朔氣傳金柝的千古巾幗戰神！'],
+        ['ts_yuefei',    '岳飛',   100, 96, 92, 82, 98,'cavalry',  'shenjiang', '精忠報國岳武穆！背嵬軍撼山易、撼岳家軍難！'],
+        ['ts_hanshizhong','韓世忠', 93, 92, 84, 74, 88,'infantry', 'tiebi',     '黃天蕩力阻金軍十萬的中興名將！'],
+        ['ts_diqing',    '狄青',   91, 93, 84, 70, 86, 'cavalry',  'feijiang',  '戴銅面具夜襲崑崙關的大宋面涅戰將！'],
+        ['ts_yangye',    '楊業',   90, 92, 78, 66, 92, 'cavalry',  'wushuang',  '楊無敵！威震雁門關的楊家將開山鐵血名將！'],
+        ['ts_xinqiji',   '辛棄疾', 86, 88, 90, 84, 92, 'cavalry',  'jixing',    '五十騎直闖五萬敵營生擒叛徒的豪放詞聖猛將！'],
+        ['ts_temujin',   '成吉思汗',100,92, 94, 90, 96,'cavalry',  'feijiang',  '一代天驕！彎弓射大雕、鐵騎橫掃歐亞大陸！'],
+        ['ts_subutai',   '速不台', 98, 90, 94, 74, 82, 'cavalry',  'jixing',    '蒙古四犬之首，千里奔襲滅國無數的閃擊戰神！']
+      ]
+    },
+    {
+      id: 'pack_ming',
+      name: '大明名將包',
+      eraTag: '大明',
+      icon: '🏮',
+      desc: '朱元璋、徐達、常遇春、劉伯溫、戚繼光、袁崇煥、鄭成功、秦良玉等 15 位大明豪傑！',
+      officers: [
+        ['mg_zhuyuanzhang','朱元璋',95, 84, 94, 96, 92, 'infantry', 'bawang',   '大明太祖！布衣起兵驅逐蒙元、重整華夏山河！'],
+        ['mg_xuda',       '徐達',   98, 90, 90, 86, 92, 'cavalry',  'shenjiang','大明開國第一名將中山王，北伐克大都百戰無敵！'],
+        ['mg_changyuchun','常遇春', 92, 97, 74, 58, 84, 'cavalry',  'wushuang', '常十萬！自稱率十萬兵橫行天下的大明第一先鋒！'],
+        ['mg_lanyu',      '藍玉',   93, 94, 78, 52, 74, 'cavalry',  'feijiang', '捕魚兒海千里突襲大破北元的猛虎名將！'],
+        ['mg_liubowen',   '劉伯溫', 78, 42, 99, 96, 88, 'archer',   'shensuan', '三分天下諸葛亮，一統江山劉伯溫！大明神算謀聖！'],
+        ['mg_qijiguang',  '戚繼光', 98, 91, 93, 86, 94, 'infantry', 'tiebi',    '創立鴛鴦陣與戚家軍、蕩平東南倭寇的一代兵學大家！'],
+        ['mg_yudayou',    '俞大猷', 93, 92, 86, 78, 90, 'infantry', 'shenjiang','俞龍戚虎！棍法通神、水陸兼精的儒雅抗倭名將。'],
+        ['mg_yuanchonghuan','袁崇煥',92, 82, 88, 86, 90,'archer',   'tiebi',    '寧遠、寧錦紅夷大砲連破後金鐵騎的鐵血督師！'],
+        ['mg_zhengchenggong','鄭成功',95, 88, 88, 86, 96,'infantry','bawang',   '國姓爺延平郡王！驅荷復台、威震東南的海上霸主！'],
+        ['mg_yuqian',     '于謙',   90, 62, 92, 96, 96, 'infantry', 'tiebi',    '北京保衛戰力挽狂瀾、粉骨碎身渾不怕的救時宰相！'],
+        ['mg_lirusong',   '李如松', 91, 90, 82, 66, 80, 'cavalry',  'jixing',   '平壤大捷痛擊日軍、統領遼東鐵騎的大明猛將！'],
+        ['mg_qinliangyu', '秦良玉', 91, 91, 84, 80, 94, 'infantry', 'shenjiang','白桿兵女帥！唯一載入正史將相列傳的大明巾幗英雄！'],
+        ['mg_huzongxian', '胡宗憲', 84, 58, 92, 90, 82, 'archer',   'guimou',   '運籌東南抗倭大局、善用奇謀間計的大明名督。'],
+        ['mg_muying',     '沐英',   91, 88, 84, 88, 90, 'cavalry',  'renzheng', '平定雲南、鎮守西南邊疆數百年的大明忠良名將！'],
+        ['mg_luxiangsheng','盧象昇',92, 91, 84, 82, 92, 'cavalry',  'wushuang', '天雄軍鐵血統帥，巨鹿死戰名留青史的忠義名將！']
+      ]
+    },
+    {
+      id: 'pack_qing',
+      name: '大清名將包',
+      eraTag: '大清',
+      icon: '🐎',
+      desc: '努爾哈赤、皇太極、多爾袞、康熙、施琅、左宗棠、曾國藩、劉銘傳等 15 位清代名將重臣！',
+      officers: [
+        ['qg_nurhaci',    '努爾哈赤',96, 92, 88, 86, 90, 'cavalry', 'bawang',   '十三副遺甲起兵、薩爾滸大捷建立八旗的滿洲雄主！'],
+        ['qg_huangtaiji', '皇太極',  95, 84, 94, 94, 90, 'cavalry', 'guimou',   '松錦大戰定鼎遼東、文武兼備的大清太宗！'],
+        ['qg_dorgon',     '多爾袞',  95, 88, 92, 90, 86, 'cavalry', 'feijiang', '率八旗鐵騎入關定鼎中原的睿親王！'],
+        ['qg_kangxi',     '康熙',    94, 80, 96, 99, 98, 'cavalry', 'renzheng', '千古一帝！平三藩、收台灣、親征葛爾丹開創盛世！'],
+        ['qg_niangengyao','年羹堯',  91, 84, 86, 74, 72, 'cavalry', 'jixing',   '平定青海叛亂、雷厲風行的西北大將軍！'],
+        ['qg_yuezhongqi', '岳鍾琪',  92, 88, 86, 78, 86, 'cavalry', 'shenjiang','岳飛後裔！平藏定疆、三朝威震西陲的大清名將！'],
+        ['qg_shilang',    '施琅',    92, 86, 86, 76, 78, 'archer',  'baima',    '澎湖海戰大捷、精通水師風潮的清初海軍名將。'],
+        ['qg_zuozongtang','左宗棠',  95, 76, 93, 94, 94, 'infantry','shenjiang','抬棺出征收復新疆、力保西北疆土的晚清鐵血名臣！'],
+        ['qg_zengguofan', '曾國藩',  89, 54, 92, 96, 94, 'infantry','tiebi',    '創立湘軍、結硬寨打呆仗的晚清理學名帥！'],
+        ['qg_hulinyi',    '胡林翼',  88, 60, 93, 95, 92, 'archer',  'renzheng', '籌餉練兵、識拔群才的湘軍核心智囊名撫。'],
+        ['qg_lihongzhang','李鴻章',  84, 52, 91, 93, 84, 'archer',  'guimou',   '創辦淮軍與洋務新軍、縱橫晚清政局的重臣。'],
+        ['qg_fengzicai',  '馮子材',  90, 90, 80, 68, 92, 'infantry','wushuang', '年近七旬赤膊衝鋒、鎮南關大捷痛擊法軍的老英雄！'],
+        ['qg_liumingchuan','劉銘傳', 91, 86, 88, 90, 90, 'archer',  'tiebi',    '抗法保台名將暨台灣首任巡撫，建鐵路興現代化！'],
+        ['qg_senggerinchen','僧格林沁',88,91, 68, 56, 80,'cavalry', 'feijiang', '統領蒙古鐵騎縱橫南北的晚清驃騎親王。'],
+        ['qg_agui',       '阿桂',    93, 82, 88, 88, 86, 'infantry','dongcha',  '平定大小金川與新疆、乾隆朝第一常勝名帥！']
+      ]
+    }
+  ].map(pack => ({
+    ...pack,
+    officers: pack.officers.map(r => ({
+      id: r[0], name: r[1],
+      lea: r[2], war: r[3], int: r[4], pol: r[5], cha: r[6],
+      troop: r[7], skill: r[8], bio: r[9],
+      packId: pack.id, eraTag: pack.eraTag
+    }))
   }));
 
   const FACTIONS_META = {
@@ -741,8 +983,25 @@ window.GameData = (function () {
     simayi:      { name: '冢虎天罰奇謀',   quote: '「善敗者終勝！」深謀陷阱令敵軍自相踐踏！', dmgMul: 2.25, moraleDrop: 30, defBreak: 26 },
     machao:      { name: '西涼錦騎天降',   quote: '「西涼鐵騎，踏平敵陣！」神威天將軍橫衝直撞！', dmgMul: 2.35, moraleDrop: 24, defBreak: 20 },
     zhangliao:   { name: '逍遙津突襲破敵', quote: '「張文遠在此！」八百精騎殺得敵軍魂飛魄散！', dmgMul: 2.30, moraleDrop: 30, defBreak: 18 },
-    diaochan:    { name: '閉月連環迷陣',   quote: '纖手輕揚，敵軍陣腳大亂、士氣崩盤！', dmgMul: 1.95, moraleDrop: 38, defBreak: 15 },
-    zhangjiao:   { name: '蒼天已死雷火咒', quote: '「黃天當立！」狂雷烈火從天而降！', dmgMul: 2.35, moraleDrop: 30, defBreak: 25 }
+    diaochan:          { name: '閉月連環迷陣',     quote: '纖手輕揚，敵軍陣腳大亂、士氣崩盤！', dmgMul: 1.95, moraleDrop: 38, defBreak: 15 },
+    zhangjiao:         { name: '蒼天已死雷火咒',   quote: '「黃天當立！」狂雷烈火從天而降！', dmgMul: 2.35, moraleDrop: 30, defBreak: 25 },
+    qh_xiangyu:        { name: '力拔山兮霸王破',   quote: '「力拔山兮氣蓋世！」西楚霸王一擊崩裂敵陣！', dmgMul: 2.65, moraleDrop: 35, defBreak: 26 },
+    qh_hanxin:         { name: '十面埋伏兵仙陣',   quote: '「多多益善！」四面楚歌奇陣困死敵軍！', dmgMul: 2.45, moraleDrop: 34, defBreak: 28 },
+    qh_baiqi:          { name: '長平殺神殲滅陣',   quote: '戰國殺神威震四野，敵軍聞風喪膽！', dmgMul: 2.50, moraleDrop: 32, defBreak: 24 },
+    qh_huoqubing:      { name: '封狼居胥冠軍騎',   quote: '「匈奴未滅，何以家為！」輕騎破陣勢不可擋！', dmgMul: 2.45, moraleDrop: 28, defBreak: 22 },
+    qh_sunwu:          { name: '風林火山兵聖陣',   quote: '「其疾如風，侵略如火！」兵法絕陣完美克敵！', dmgMul: 2.40, moraleDrop: 30, defBreak: 30 },
+    ts_lishimin:       { name: '玄甲鐵騎破陣樂',   quote: '天可汗親率玄甲精騎，橫掃天下所向披靡！', dmgMul: 2.45, moraleDrop: 32, defBreak: 24 },
+    ts_yuefei:         { name: '滿江紅・背嵬突擊', quote: '「還我河山！」岳家軍背嵬鐵騎銳不可當！', dmgMul: 2.55, moraleDrop: 34, defBreak: 26 },
+    ts_huamulan:       { name: '朔氣金柝巾幗破',   quote: '「誰說女子不如男！」凌厲奇襲貫穿敵營！', dmgMul: 2.30, moraleDrop: 28, defBreak: 20 },
+    ts_temujin:        { name: '天狼鐵騎掃千軍',   quote: '蒼狼白鹿之威席捲天下，鐵騎踏平敵城！', dmgMul: 2.55, moraleDrop: 34, defBreak: 26 },
+    mg_zhuyuanzhang:   { name: '洪武開天震山河',   quote: '「驅除胡虜，恢復中華！」大明雄師排山倒海！', dmgMul: 2.40, moraleDrop: 32, defBreak: 26 },
+    mg_qijiguang:      { name: '鴛鴦陣・盪寇神威', quote: '「封侯非我意，但願海波平！」戚家軍無懈可擊！', dmgMul: 2.45, moraleDrop: 30, defBreak: 28 },
+    mg_zhengchenggong: { name: '國姓爺破浪鐵軍',   quote: '延平郡王鐵甲軍威震海疆，破城如破竹！', dmgMul: 2.40, moraleDrop: 30, defBreak: 26 },
+    mg_yuanchonghuan:  { name: '寧遠紅夷巨砲轟',   quote: '紅夷大砲齊鳴撼天動地，敵軍城牆瞬間瓦解！', dmgMul: 2.35, moraleDrop: 28, defBreak: 38 },
+    mg_qinliangyu:     { name: '白桿神兵破敵陣',   quote: '白桿女帥衝鋒在前，敵軍節節敗退！', dmgMul: 2.30, moraleDrop: 28, defBreak: 22 },
+    qg_nurhaci:        { name: '八旗鐵騎薩爾滸',   quote: '八旗雄師齊聲吶喊，鐵騎洪流吞沒敵陣！', dmgMul: 2.45, moraleDrop: 32, defBreak: 24 },
+    qg_kangxi:         { name: '聖祖御駕定乾坤',   quote: '天威赫赫震懾四海，敵軍士氣瞬間瓦解！', dmgMul: 2.35, moraleDrop: 34, defBreak: 24 },
+    qg_zuozongtang:    { name: '抬棺出征平西策',   quote: '「我之疆索，尺寸不可讓人！」鐵血雄師步步進逼！', dmgMul: 2.40, moraleDrop: 32, defBreak: 28 }
   };
 
   // 歷史初始羈絆（桃園結義、江東雙璧、夫妻聯姻）
@@ -755,7 +1014,9 @@ window.GameData = (function () {
     { a: 'sunce', b: 'daqiao', type: 'marriage', label: '江東佳偶' },
     { a: 'lubu', b: 'diaochan', type: 'marriage', label: '英雄美人' },
     { a: 'zhugeliang', b: 'huangyueying', type: 'marriage', label: '才子佳人' },
-    { a: 'menghuo', b: 'zhurong', type: 'marriage', label: '南蠻王偶' }
+    { a: 'menghuo', b: 'zhurong', type: 'marriage', label: '南蠻王偶' },
+    { a: 'qh_xiangyu', b: 'qh_yuji', type: 'marriage', label: '霸王別姬' },
+    { a: 'guansuo', b: 'baosanniang', type: 'marriage', label: '神俠佳偶' }
   ];
 
   return {
@@ -763,6 +1024,7 @@ window.GameData = (function () {
     TROOP_TYPES,
     CITIES,
     OFFICERS,
+    OFFICER_PACKS,
     FACTIONS_META,
     SCENARIOS,
     HISTORICAL_EVENTS,

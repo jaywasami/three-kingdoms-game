@@ -123,6 +123,39 @@ window.GameEngine = (function () {
       });
     });
 
+    // 自動配置 120 位擴充三國名將到各劇本（依歷史歸屬與在野比例自然分布全九州！）
+    function resolveScenarioFaction(factionsMap, homeFaction) {
+      if (!homeFaction) return null;
+      if (factionsMap[homeFaction]) return homeFaction;
+      if (homeFaction === 'caocao' && factionsMap.caopi) return 'caopi';
+      if (homeFaction === 'sunce' && factionsMap.sunquan) return 'sunquan';
+      if (homeFaction === 'sunquan' && factionsMap.sunce) return 'sunce';
+      return null;
+    }
+
+    const allCityIds = Object.keys(cities);
+    let extraIdx = 0;
+    Object.values(officers).forEach(off => {
+      if (off.cityId) return;
+      extraIdx++;
+      const targetFaction = resolveScenarioFaction(factions, off.homeFaction);
+      const preferredCity = off.homeCity && cities[off.homeCity] ? off.homeCity : allCityIds[extraIdx % allCityIds.length];
+
+      // 若該勢力在本劇本存在，約 7 成歸入該勢力城池，3 成流落民間當在野名將（增添探索樂趣）
+      if (targetFaction && (extraIdx % 10 < 7)) {
+        const facCities = Object.values(cities).filter(c => c.owner === targetFaction);
+        const homeOwned = cities[preferredCity] && cities[preferredCity].owner === targetFaction;
+        const chosenCity = homeOwned ? preferredCity : (facCities.length > 0 ? facCities[extraIdx % facCities.length].id : preferredCity);
+        off.factionId = targetFaction;
+        off.cityId = chosenCity;
+        off.loyalty = randInt(82, 95);
+      } else {
+        off.factionId = null;
+        off.cityId = preferredCity;
+        off.loyalty = 76;
+      }
+    });
+
     // 處理自創武將／自創勢力
     let finalPlayerFaction = playerFactionId;
     if (customCfg && customCfg.enabled) {
@@ -175,12 +208,12 @@ window.GameEngine = (function () {
 
         // 貼心贈送兩名忠誠副手，開局即可順暢分派內政與出征
         officers.custom_aide1 = {
-          id: 'custom_aide1', name: '周倉', lea: 76, war: 84, int: 54, pol: 50, cha: 72,
+          id: 'custom_aide1', name: '凌風', lea: 78, war: 86, int: 56, pol: 52, cha: 74,
           troop: 'infantry', skill: 'huchi', bio: '忠心耿耿的猛將副手，願隨主公征戰天下。',
           factionId: fid, cityId: startCityId, loyalty: 100, acted: false, merit: 0
         };
         officers.custom_aide2 = {
-          id: 'custom_aide2', name: '簡雍', lea: 62, war: 45, int: 82, pol: 85, cha: 84,
+          id: 'custom_aide2', name: '蘇墨', lea: 64, war: 45, int: 85, pol: 86, cha: 84,
           troop: 'archer', skill: 'renzheng', bio: '能言善道的開國幕僚，擅長內政與外交。',
           factionId: fid, cityId: startCityId, loyalty: 100, acted: false, merit: 0
         };
@@ -224,6 +257,7 @@ window.GameEngine = (function () {
       factions,
       cities,
       officers,
+      activePacks: [],
       treasures: initTreasuresState(officers),
       bonds: JSON.parse(JSON.stringify(GameData.INITIAL_BONDS || [])),
       marketSeed: randInt(0, 100),
@@ -241,7 +275,108 @@ window.GameEngine = (function () {
       status: 'playing' // playing | victory | defeat
     };
 
+    // 套用玩家勾選的「歷代與明清名將包」（不需啟用自創武將也可單獨啟用！）
+    if (customCfg && Array.isArray(customCfg.enabledPacks) && customCfg.enabledPacks.length > 0) {
+      const deployMode = customCfg.packDeployMode || 'free';
+      customCfg.enabledPacks.forEach(pid => {
+        applyOfficerPackToState(state, pid, deployMode);
+      });
+    }
+
     return state;
+  }
+
+  // 將指定的歷代／明清名將包加入遊戲中（支援開局自動加入，也支援舊存檔中途召喚！）
+  function applyOfficerPackToState(state, packId, deployMode = 'free') {
+    const pack = (GameData.OFFICER_PACKS || []).find(p => p.id === packId);
+    if (!pack) return { ok: false, msg: '找不到這個名將包。', added: 0 };
+    if (!Array.isArray(state.activePacks)) state.activePacks = [];
+
+    const allCities = Object.values(state.cities);
+    const playerCities = allCities.filter(c => c.owner === state.playerFaction);
+    const aliveFactionIds = [...new Set(allCities.map(c => c.owner).filter(Boolean))];
+    let added = 0;
+
+    pack.officers.forEach((meta, idx) => {
+      if (state.officers[meta.id]) return;
+      let factionId = null;
+      let cityId = allCities[idx % allCities.length]?.id || null;
+      let loyalty = 82;
+
+      if (deployMode === 'player' && playerCities.length > 0) {
+        factionId = state.playerFaction;
+        cityId = playerCities[idx % playerCities.length].id;
+        loyalty = 95;
+      } else if (deployMode === 'random' && aliveFactionIds.length > 0) {
+        const fid = aliveFactionIds[(idx + randInt(0, aliveFactionIds.length - 1)) % aliveFactionIds.length];
+        const fCities = allCities.filter(c => c.owner === fid);
+        factionId = fid;
+        cityId = fCities[idx % fCities.length]?.id || cityId;
+        loyalty = randInt(84, 94);
+      } else {
+        // free：均勻分散到 20 座名城成為在野名將
+        const shuffledIdx = (idx * 7 + randInt(0, allCities.length - 1)) % allCities.length;
+        factionId = null;
+        cityId = allCities[shuffledIdx]?.id || cityId;
+        loyalty = 78;
+      }
+
+      state.officers[meta.id] = {
+        ...meta,
+        factionId,
+        cityId,
+        loyalty,
+        acted: false,
+        merit: 0
+      };
+      added++;
+    });
+
+    if (!state.activePacks.includes(packId)) state.activePacks.push(packId);
+    if (added === 0) return { ok: false, msg: `「${pack.name}」已經加入過本局了！`, added: 0 };
+
+    const modeDesc = deployMode === 'player' ? '直接投效我方麾下' : deployMode === 'random' ? '隨機加入天下各方勢力' : '隱居九州各地待君招攬';
+    const names = pack.officers.slice(0, 4).map(o => o.name).join('、');
+    addChronicle(state, `【名將降世】「${pack.name}」${added} 位傳奇名將（${names}等）${modeDesc}！`);
+    return { ok: true, added, msg: `✨ 「${pack.name}」${added} 位名將已${modeDesc}！` };
+  }
+
+  // 讓舊存檔也能一鍵補齊 120 位新增的三國名將（總計 210 位正統三國武將！）
+  function syncExpandedOfficersToState(state) {
+    const allCities = Object.values(state.cities);
+    if (allCities.length === 0) return { ok: false, msg: '找不到城池資料。', added: 0 };
+    let added = 0;
+
+    GameData.OFFICERS.forEach((meta, idx) => {
+      if (state.officers[meta.id]) return;
+      let targetFaction = null;
+      if (meta.homeFaction) {
+        if (state.factions[meta.homeFaction] && allCities.some(c => c.owner === meta.homeFaction)) targetFaction = meta.homeFaction;
+        else if (meta.homeFaction === 'caocao' && state.factions.caopi && allCities.some(c => c.owner === 'caopi')) targetFaction = 'caopi';
+        else if (meta.homeFaction === 'sunce' && state.factions.sunquan && allCities.some(c => c.owner === 'sunquan')) targetFaction = 'sunquan';
+      }
+      const prefCity = meta.homeCity && state.cities[meta.homeCity] ? meta.homeCity : allCities[idx % allCities.length].id;
+      let factionId = null;
+      let cityId = prefCity;
+      if (targetFaction && (idx % 10 < 6)) {
+        const fCities = allCities.filter(c => c.owner === targetFaction);
+        factionId = targetFaction;
+        cityId = (state.cities[prefCity]?.owner === targetFaction) ? prefCity : fCities[idx % fCities.length].id;
+      }
+      state.officers[meta.id] = {
+        ...meta,
+        factionId,
+        cityId,
+        loyalty: factionId ? randInt(82, 94) : 76,
+        acted: false,
+        merit: 0
+      };
+      added++;
+    });
+
+    if (added === 0) return { ok: false, msg: '本局已經包含全部 210 位三國名將了！', added: 0 };
+    addChronicle(state, `【群賢畢至】九州新登場 ${added} 位三國名將，各方勢力與民間人才濟濟！`);
+    return { ok: true, added, msg: `🎉 已為本局補齊 ${added} 位新增三國名將（全三國達 ${Object.keys(state.officers).length} 位）！` };
   }
 
   // ==================== 查詢工具函式 ====================
@@ -1989,6 +2124,8 @@ window.GameEngine = (function () {
     getSavedCustomOfficer,
     saveCustomOfficer,
     createNewGame,
+    applyOfficerPackToState,
+    syncExpandedOfficersToState,
     getFactionCities,
     getCapital,
     getCityOfficers,
