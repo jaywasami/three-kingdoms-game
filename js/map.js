@@ -10,9 +10,15 @@ window.MapView = (function () {
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const BASE_W = 1000;
   const BASE_H = 680;
+  const BITMAP_SCALE = 2; // 2000x1360 Retina 高清離屏點陣地圖（徹底免疫三星瀏覽器強制深色模式反色 SVG！）
 
   let onCitySelectCb = null;
   let currentSvg = null;
+  let currentCanvas = null;
+  let offscreenBitmap = null;
+  let renderSeq = 0;
+  let resizeObserver = null;
+  let cleanupWindowPan = null;
   let viewBox = { x: 0, y: 0, w: BASE_W, h: BASE_H };
   let userHasPanned = false;
   let lastFocusedCityId = null;
@@ -45,10 +51,52 @@ window.MapView = (function () {
     return vb;
   }
 
+  // 將高清離屏點陣輿圖依目前 viewBox 精準對應 preserveAspectRatio="xMidYMid meet" 繪至可見畫布
+  function drawCanvasFrame() {
+    if (!currentCanvas || !offscreenBitmap) return;
+    const rect = currentCanvas.getBoundingClientRect();
+    const cw = rect.width;
+    const ch = rect.height;
+    if (cw <= 0 || ch <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const pw = Math.max(1, Math.round(cw * dpr));
+    const ph = Math.max(1, Math.round(ch * dpr));
+    if (currentCanvas.width !== pw || currentCanvas.height !== ph) {
+      currentCanvas.width = pw;
+      currentCanvas.height = ph;
+    }
+
+    const ctx = currentCanvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // 填滿暖色羊皮紙邊底（避免任何黑邊或反色留白）
+    ctx.fillStyle = '#d9c59d';
+    ctx.fillRect(0, 0, pw, ph);
+
+    const scale = Math.min(cw / viewBox.w, ch / viewBox.h);
+    const drawX = (cw - viewBox.w * scale) / 2;
+    const drawY = (ch - viewBox.h * scale) / 2;
+
+    // 使用與 SVG preserveAspectRatio="xMidYMid meet" 完全一致的座標映射繪製整張輿圖，
+    // 讓上下左右溢出區也能顯示完整地圖，零留白黑邊，且與透明互動層 0 誤差對齊！
+    const destX = (drawX - viewBox.x * scale) * dpr;
+    const destY = (drawY - viewBox.y * scale) * dpr;
+    const destW = BASE_W * scale * dpr;
+    const destH = BASE_H * scale * dpr;
+
+    ctx.drawImage(offscreenBitmap, 0, 0, offscreenBitmap.width, offscreenBitmap.height, destX, destY, destW, destH);
+    ctx.restore();
+  }
+
   function applyViewBox() {
     if (!currentSvg) return;
     clampViewBox(viewBox);
     currentSvg.setAttribute('viewBox', `${viewBox.x.toFixed(1)} ${viewBox.y.toFixed(1)} ${viewBox.w.toFixed(1)} ${viewBox.h.toFixed(1)}`);
+    drawCanvasFrame();
   }
 
   function focusOnPoint(cx, cy, zoomFactor) {
@@ -76,6 +124,11 @@ window.MapView = (function () {
   }
 
   function attachPanEvents(svg) {
+    if (cleanupWindowPan) {
+      cleanupWindowPan();
+      cleanupWindowPan = null;
+    }
+
     let dragging = false;
     let moved = false;
     let startClientX = 0;
@@ -101,10 +154,10 @@ window.MapView = (function () {
       userHasPanned = true;
       const rect = svg.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const scaleX = viewBox.w / rect.width;
-      const scaleY = viewBox.h / rect.height;
-      viewBox.x = startVbX - dxPx * scaleX;
-      viewBox.y = startVbY - dyPx * scaleY;
+      const meetScale = Math.min(rect.width / viewBox.w, rect.height / viewBox.h);
+      if (meetScale <= 0) return;
+      viewBox.x = startVbX - dxPx / meetScale;
+      viewBox.y = startVbY - dyPx / meetScale;
       applyViewBox();
     }
 
@@ -123,8 +176,51 @@ window.MapView = (function () {
     svg.addEventListener('touchend', onEnd, { passive: true });
 
     svg.addEventListener('mousedown', (e) => { if (e.button === 0) onStart(e.clientX, e.clientY); });
-    window.addEventListener('mousemove', (e) => { if (dragging) onMove(e.clientX, e.clientY); });
-    window.addEventListener('mouseup', () => { if (dragging) onEnd(); });
+    const onWinMove = (e) => { if (dragging) onMove(e.clientX, e.clientY); };
+    const onWinUp = () => { if (dragging) onEnd(); };
+    window.addEventListener('mousemove', onWinMove);
+    window.addEventListener('mouseup', onWinUp);
+    cleanupWindowPan = () => {
+      window.removeEventListener('mousemove', onWinMove);
+      window.removeEventListener('mouseup', onWinUp);
+    };
+  }
+
+  // 將完整視覺 SVG 轉繪成 2× 高清點陣圖，徹底避開三星瀏覽器對 SVG 元素的強制深色反色濾鏡
+  function rasterizeVisualSvg(visualSvg, onReady) {
+    const seq = ++renderSeq;
+    try {
+      const xml = new XMLSerializer().serializeToString(visualSvg);
+      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        if (seq !== renderSeq) return;
+        try {
+          const bmp = document.createElement('canvas');
+          bmp.width = BASE_W * BITMAP_SCALE;
+          bmp.height = BASE_H * BITMAP_SCALE;
+          const bctx = bmp.getContext('2d');
+          if (!bctx) return;
+          bctx.fillStyle = '#ead7b4';
+          bctx.fillRect(0, 0, bmp.width, bmp.height);
+          bctx.drawImage(img, 0, 0, bmp.width, bmp.height);
+          offscreenBitmap = bmp;
+          drawCanvasFrame();
+          if (onReady) onReady();
+        } catch (err) {
+          // 降級保留原始 SVG 顯示
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    } catch (err) {
+      // 降級保留原始 SVG 顯示
+    }
   }
 
   // 繪製強化版 3D 立體古風城郭建築（護城河、石拱橋、城牆垛口、角樓、三層飛簷金脊、烽火台與飄揚大帥旗）
@@ -294,6 +390,13 @@ window.MapView = (function () {
     }
     lastFocusedCityId = selectedCityId;
 
+    // 1. 底層高清點陣畫布（真正像素輸出，100% 免疫三星瀏覽器對 SVG 元素的強制深色反色！）
+    const canvas = document.createElement('canvas');
+    canvas.id = 'ancient-map-canvas';
+    container.appendChild(canvas);
+    currentCanvas = canvas;
+
+    // 2. 上層透明互動＋動態特效 SVG（處理點擊、滑動、提示框、出征與城池爆光）
     const svg = el('svg', {
       viewBox: `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`,
       preserveAspectRatio: 'xMidYMid meet',
@@ -301,7 +404,15 @@ window.MapView = (function () {
     }, container);
     currentSvg = svg;
 
-    const defs = el('defs', {}, svg);
+    // 3. 獨立組裝完整古風地圖＋20 座立體城池視覺 SVG（所有樣式內聯，離屏轉為 2× 高清點陣圖）
+    const visualSvg = el('svg', {
+      xmlns: SVG_NS,
+      width: BASE_W,
+      height: BASE_H,
+      viewBox: `0 0 ${BASE_W} ${BASE_H}`
+    });
+
+    const defs = el('defs', {}, visualSvg);
 
     const bgGrad = el('radialGradient', { id: 'parchmentGrad', cx: '48%', cy: '46%', r: '68%' }, defs);
     el('stop', { offset: '0%', 'stop-color': '#f9efd9' }, bgGrad);
@@ -319,19 +430,19 @@ window.MapView = (function () {
     const shadow = el('filter', { id: 'cityShadow', x: '-35%', y: '-35%', width: '170%', height: '170%' }, defs);
     el('feDropShadow', { dx: 0, dy: 2.5, stdDeviation: 2.2, 'flood-color': '#1a0f05', 'flood-opacity': '0.45' }, shadow);
 
-    el('rect', { x: 0, y: 0, width: 1000, height: 680, fill: 'url(#parchmentGrad)' }, svg);
-    el('rect', { x: 0, y: 0, width: 1000, height: 680, fill: getSeasonTint(state.month) }, svg);
+    el('rect', { x: 0, y: 0, width: 1000, height: 680, fill: 'url(#parchmentGrad)' }, visualSvg);
+    el('rect', { x: 0, y: 0, width: 1000, height: 680, fill: getSeasonTint(state.month) }, visualSvg);
 
-    const grid = el('g', { stroke: '#8c6f4b', 'stroke-width': 0.5, opacity: 0.14 }, svg);
+    const grid = el('g', { stroke: '#8c6f4b', 'stroke-width': 0.5, opacity: 0.14 }, visualSvg);
     for (let x = 120; x < 900; x += 120) el('line', { x1: x, y1: 22, x2: x, y2: 658 }, grid);
     for (let y = 110; y < 650; y += 110) el('line', { x1: 22, y1: y, x2: 978, y2: y }, grid);
 
     el('path', {
       d: 'M 862,0 L 1000,0 L 1000,680 L 845,680 Q 892,600 942,540 Q 960,460 886,390 Q 860,320 886,250 Q 852,180 862,110 Q 842,50 862,0 Z',
       fill: 'url(#seaGrad)'
-    }, svg);
+    }, visualSvg);
 
-    const mtLayer = el('g', {}, svg);
+    const mtLayer = el('g', {}, visualSvg);
     const peaks = [
       'M 65,152 Q 95,95 125,148 Q 145,105 175,152 Z',
       'M 555,158 Q 585,96 615,155 Q 635,112 662,158 Z',
@@ -346,12 +457,15 @@ window.MapView = (function () {
     });
 
     const yellowRiver = 'M 68,205 Q 195,222 295,215 Q 395,180 455,225 Q 530,242 615,245 Q 720,235 852,204';
-    el('path', { d: yellowRiver, fill: 'none', stroke: '#d6bc8a', 'stroke-width': 11, opacity: 0.55, 'stroke-linecap': 'round' }, svg);
-    el('path', { d: yellowRiver, fill: 'none', stroke: '#5d8396', 'stroke-width': 6, opacity: 0.68, 'stroke-linecap': 'round' }, svg);
+    el('path', { d: yellowRiver, fill: 'none', stroke: '#d6bc8a', 'stroke-width': 11, opacity: 0.55, 'stroke-linecap': 'round' }, visualSvg);
+    el('path', { d: yellowRiver, fill: 'none', stroke: '#5d8396', 'stroke-width': 6, opacity: 0.68, 'stroke-linecap': 'round' }, visualSvg);
 
     const yangtzeRiver = 'M 130,565 Q 250,590 365,580 Q 470,555 565,520 Q 670,485 775,455 Q 860,430 945,425';
-    el('path', { d: yangtzeRiver, fill: 'none', stroke: '#c9b38b', 'stroke-width': 13, opacity: 0.55, 'stroke-linecap': 'round' }, svg);
-    el('path', { d: yangtzeRiver, fill: 'none', stroke: '#4c778f', 'stroke-width': 7.5, opacity: 0.72, 'stroke-linecap': 'round' }, svg);
+    el('path', { d: yangtzeRiver, fill: 'none', stroke: '#c9b38b', 'stroke-width': 13, opacity: 0.55, 'stroke-linecap': 'round' }, visualSvg);
+    el('path', { d: yangtzeRiver, fill: 'none', stroke: '#4c778f', 'stroke-width': 7.5, opacity: 0.72, 'stroke-linecap': 'round' }, visualSvg);
+
+    const serifFont = '"Noto Serif TC", "Noto Serif CJK TC", "DFKai-SB", "PMingLiU", serif';
+    const sansFont = '"Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", "PingFang TC", sans-serif';
 
     const labels = [
       { text: '黃　河', x: 455, y: 202, cls: 'water' },
@@ -371,45 +485,44 @@ window.MapView = (function () {
         fill: lb.cls === 'water' ? '#3d6378' : '#735739',
         opacity: lb.cls === 'water' ? 0.7 : 0.3,
         'font-size': lb.cls === 'water' ? 16 : 22,
-        'font-family': '"Noto Serif TC", "DFKai-SB", serif',
-        'font-weight': 700,
-        'pointer-events': 'none'
-      }, svg);
+        'font-family': serifFont,
+        'font-weight': 700
+      }, visualSvg);
       t.textContent = lb.text;
     });
 
-    el('rect', { x: 12, y: 12, width: 976, height: 656, fill: 'none', stroke: '#7d5f3b', 'stroke-width': 2.6, opacity: 0.78 }, svg);
-    el('rect', { x: 18, y: 18, width: 964, height: 644, fill: 'none', stroke: '#b88b44', 'stroke-width': 1, 'stroke-dasharray': '5 4', opacity: 0.62 }, svg);
+    el('rect', { x: 12, y: 12, width: 976, height: 656, fill: 'none', stroke: '#7d5f3b', 'stroke-width': 2.6, opacity: 0.78 }, visualSvg);
+    el('rect', { x: 18, y: 18, width: 964, height: 644, fill: 'none', stroke: '#b88b44', 'stroke-width': 1, 'stroke-dasharray': '5 4', opacity: 0.62 }, visualSvg);
     [[18, 18, 1, 1], [982, 18, -1, 1], [18, 662, 1, -1], [982, 662, -1, -1]].forEach(([cx, cy, sx, sy]) => {
       el('path', {
         d: `M ${cx},${cy + 20 * sy} L ${cx},${cy} L ${cx + 20 * sx},${cy}`,
         fill: 'none', stroke: '#9b2b22', 'stroke-width': 3, opacity: 0.72
-      }, svg);
+      }, visualSvg);
     });
 
-    const titleBox = el('g', { transform: 'translate(32, 30)', 'pointer-events': 'none' }, svg);
-    el('rect', { x: 0, y: 0, width: 152, height: 58, rx: 5, fill: 'rgba(250, 242, 224, 0.9)', stroke: '#8c6f4b', 'stroke-width': 1.4 }, titleBox);
+    const titleBox = el('g', { transform: 'translate(32, 30)' }, visualSvg);
+    el('rect', { x: 0, y: 0, width: 152, height: 58, rx: 5, fill: 'rgba(250, 242, 224, 0.92)', stroke: '#8c6f4b', 'stroke-width': 1.4 }, titleBox);
     el('rect', { x: 8, y: 10, width: 26, height: 38, rx: 3, fill: '#a82820' }, titleBox);
-    const sealT1 = el('text', { x: 21, y: 26, 'text-anchor': 'middle', fill: '#fff8eb', 'font-size': 12, 'font-family': '"Noto Serif TC", serif', 'font-weight': 700 }, titleBox);
+    const sealT1 = el('text', { x: 21, y: 26, 'text-anchor': 'middle', fill: '#fff8eb', 'font-size': 12, 'font-family': serifFont, 'font-weight': 700 }, titleBox);
     sealT1.textContent = '天';
-    const sealT2 = el('text', { x: 21, y: 42, 'text-anchor': 'middle', fill: '#fff8eb', 'font-size': 12, 'font-family': '"Noto Serif TC", serif', 'font-weight': 700 }, titleBox);
+    const sealT2 = el('text', { x: 21, y: 42, 'text-anchor': 'middle', fill: '#fff8eb', 'font-size': 12, 'font-family': serifFont, 'font-weight': 700 }, titleBox);
     sealT2.textContent = '下';
-    const t1 = el('text', { x: 92, y: 26, 'text-anchor': 'middle', fill: '#3b2917', 'font-size': 17, 'font-family': '"Noto Serif TC", serif', 'font-weight': 700 }, titleBox);
+    const t1 = el('text', { x: 92, y: 26, 'text-anchor': 'middle', fill: '#3b2917', 'font-size': 17, 'font-family': serifFont, 'font-weight': 700 }, titleBox);
     t1.textContent = '九州輿地圖';
-    const t2 = el('text', { x: 92, y: 45, 'text-anchor': 'middle', fill: '#a82820', 'font-size': 12, 'font-weight': 700 }, titleBox);
+    const t2 = el('text', { x: 92, y: 45, 'text-anchor': 'middle', fill: '#a82820', 'font-size': 12, 'font-family': sansFont, 'font-weight': 700 }, titleBox);
     t2.textContent = state.scenarioName;
 
-    const compass = el('g', { transform: 'translate(925, 608)', opacity: 0.65, 'pointer-events': 'none' }, svg);
+    const compass = el('g', { transform: 'translate(925, 608)', opacity: 0.65 }, visualSvg);
     el('circle', { r: 26, fill: 'rgba(248, 240, 220, 0.58)', stroke: '#7a5c3a', 'stroke-width': 1.3 }, compass);
     el('polygon', { points: '0,-18 4,-3 0,-6 -4,-3', fill: '#a82820' }, compass);
     el('polygon', { points: '0,18 4,3 0,6 -4,3', fill: '#5a4632' }, compass);
     [['北', 0, -29], ['南', 0, 36], ['東', 32, 4], ['西', -32, 4]].forEach(([ch, x, y]) => {
-      const ct = el('text', { x, y, 'text-anchor': 'middle', fill: '#4e3922', 'font-size': 11, 'font-family': '"Noto Serif TC", serif', 'font-weight': 700 }, compass);
+      const ct = el('text', { x, y, 'text-anchor': 'middle', fill: '#4e3922', 'font-size': 11, 'font-family': serifFont, 'font-weight': 700 }, compass);
       ct.textContent = ch;
     });
 
-    // 城際官道
-    const roadLayer = el('g', { id: 'map-roads' }, svg);
+    // 城際官道（直接寫死內聯屬性，確保轉點陣後樣式 100% 精準呈現）
+    const roadLayer = el('g', { id: 'map-roads' }, visualSvg);
     const drawn = new Set();
     const selAdj = new Set(selCity ? selCity.adj : []);
 
@@ -423,15 +536,17 @@ window.MapView = (function () {
         const c2 = metaById[c2Id];
         if (!c2) return;
         const isAdjToSelected = (c1.id === selectedCityId && selAdj.has(c2Id)) || (c2Id === selectedCityId && selAdj.has(c1.id));
-        el('line', {
-          x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y,
-          class: isAdjToSelected ? 'road-line highlight' : 'road-line'
-        }, roadLayer);
+        const roadAttrs = isAdjToSelected
+          ? { x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, stroke: '#c9372c', 'stroke-width': 4, opacity: 0.95, 'stroke-linecap': 'round' }
+          : { x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, stroke: '#8c704c', 'stroke-width': 2.5, 'stroke-dasharray': '6 4', opacity: 0.72 };
+        el('line', roadAttrs, roadLayer);
       });
     });
 
-    // 20 座 3D 立體古風城郭＋高對比雙行清晰名牌
-    const cityLayer = el('g', { id: 'map-cities' }, svg);
+    // 20 座 3D 立體古風城郭＋高對比雙行清晰名牌（繪製於離屏點陣層）＋同步建立透明觸控感應層
+    const cityLayer = el('g', { id: 'map-cities' }, visualSvg);
+    const hitLayer = el('g', { id: 'map-hit-layer' }, svg);
+
     GameData.CITIES.forEach(meta => {
       const city = state.cities[meta.id];
       city.x = meta.x;
@@ -442,13 +557,9 @@ window.MapView = (function () {
       const isPlayer = city.owner === state.playerFaction;
 
       const g = el('g', {
-        class: 'city-node',
         'data-city': city.id,
         transform: `translate(${meta.x}, ${meta.y})`
       }, cityLayer);
-
-      // 加大觸控感應區
-      el('rect', { x: -46, y: -38, width: 92, height: 84, fill: 'transparent' }, g);
 
       // 古風飛簷城樓＋帥旗
       const bCount = Array.isArray(city.buildings) ? city.buildings.length : 0;
@@ -459,9 +570,8 @@ window.MapView = (function () {
         'text-anchor': 'middle',
         fill: '#ffffff',
         'font-size': 12.5,
-        'font-family': '"Noto Serif TC", "DFKai-SB", serif',
-        'font-weight': 700,
-        'pointer-events': 'none'
+        'font-family': serifFont,
+        'font-weight': 700
       }, g);
       flagText.textContent = leaderChar;
 
@@ -471,7 +581,7 @@ window.MapView = (function () {
         const pColor = pol === 'domestic' ? '#2a7d4f' : pol === 'military' ? '#c94a1f' : '#2b6f8f';
         const pChar = pol === 'domestic' ? '農' : pol === 'military' ? '軍' : '衡';
         el('circle', { cx: -26, cy: -26, r: 9.5, fill: pColor, stroke: '#fff3cf', 'stroke-width': 1.6 }, g);
-        const dt = el('text', { x: -26, y: -21.5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 11, 'font-weight': 700 }, g);
+        const dt = el('text', { x: -26, y: -21.5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 11, 'font-family': sansFont, 'font-weight': 700 }, g);
         dt.textContent = pChar;
       }
 
@@ -504,9 +614,9 @@ window.MapView = (function () {
         'text-anchor': 'middle',
         fill: '#ffffff',
         'font-size': 15,
+        'font-family': sansFont,
         'font-weight': 700,
-        'letter-spacing': '1px',
-        'pointer-events': 'none'
+        'letter-spacing': '1px'
       }, g);
       nameTxt.textContent = city.name;
 
@@ -516,19 +626,52 @@ window.MapView = (function () {
         'text-anchor': 'middle',
         fill: '#ffde7d',
         'font-size': 11.8,
-        'font-weight': 700,
-        'pointer-events': 'none'
+        'font-family': sansFont,
+        'font-weight': 700
       }, g);
       troopTxt.textContent = `${(city.troops / 1000).toFixed(1)}k 兵`;
 
-      g.addEventListener('click', () => {
+      // 上層透明觸控與懸停感應區（點擊精準對應每座城池）
+      const hitG = el('g', {
+        class: 'city-node',
+        'data-city': city.id,
+        transform: `translate(${meta.x}, ${meta.y})`
+      }, hitLayer);
+      el('rect', { x: -46, y: -44, width: 92, height: 94, fill: 'transparent' }, hitG);
+      hitG.addEventListener('click', () => {
         if (svg._justDragged) return;
         if (onCitySelectCb) onCitySelectCb(city.id);
       });
-      g.addEventListener('mouseenter', (ev) => showTooltip(ev, state, city));
-      g.addEventListener('mousemove', (ev) => moveTooltip(ev));
-      g.addEventListener('mouseleave', hideTooltip);
+      hitG.addEventListener('mouseenter', (ev) => showTooltip(ev, state, city));
+      hitG.addEventListener('mousemove', (ev) => moveTooltip(ev));
+      hitG.addEventListener('mouseleave', hideTooltip);
     });
+
+    // 若已有上一張高清點陣圖，立即繪製避免切換閃爍；若為首次開啟則先暫顯降級圖層，轉圖完成（約 10ms）即切換為點陣畫布
+    let fallbackNode = null;
+    if (offscreenBitmap) {
+      drawCanvasFrame();
+    } else {
+      fallbackNode = visualSvg.cloneNode(true);
+      fallbackNode.setAttribute('pointer-events', 'none');
+      svg.insertBefore(fallbackNode, hitLayer);
+    }
+
+    rasterizeVisualSvg(visualSvg, () => {
+      if (fallbackNode && fallbackNode.parentNode) {
+        fallbackNode.parentNode.removeChild(fallbackNode);
+      }
+    });
+
+    // 監聽容器尺寸變化（展開「↕大圖」或旋轉手機時立即重繪高清畫布）
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+      resizeObserver = null;
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => drawCanvasFrame());
+      resizeObserver.observe(container);
+    }
 
     el('g', { id: 'map-anim-layer' }, svg);
     attachPanEvents(svg);
