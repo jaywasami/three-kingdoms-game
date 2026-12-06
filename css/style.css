@@ -3980,3 +3980,465 @@ button:disabled {
     flex-shrink: 0;
   }
 }
+
+/* ==================== 六大新系統樣式：大牢・情報雷達・比武大會・修練拜師・黑市商人 ==================== */
+.btn-tool-advisor.advisor-alert {
+  border-color: #d94c26 !important;
+  background: linear-gradient(180deg, #fff3e0 0%, #ffd8b5 100%) !important;
+  color: #8f1d14 !important;
+  font-weight: 800;
+}
+
+.btn-tool-merchant.merchant-live {
+  border-color: #d4961a !important;
+  background: linear-gradient(180deg, #fff8d9 0%, #f7d97e 100%) !important;
+  color: #6b3c00 !important;
+  font-weight: 800;
+  box-shadow: 0 0 8px rgba(212, 150, 26, 0.55);
+}
+
+.nav-badge.badge-prison {
+  background: #4e415e;
+}
+
+.nav-badge.badge-merchant {
+  background: #c46a0a;
+  font-size: 11px;
+  padding: 0 5px;
+}
+
+.free-alert-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 2px solid #d48c20;
+  background: linear-gradient(180deg, #fff9e5 0%, #fce5b3 100%);
+  text-align: left;
+  cursor: pointer;
+  color: #7c240c;
+  font-size: 15px;
+}
+
+.advisor-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-around;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #f5ebd4;
+  border: 1.5px solid #c9ab78;
+  font-size: 14.5px;
+  margin-bottom: 10px;
+}
+
+.advisor-summary-bar strong {
+  color: #a82820;
+  font-size: 16px;
+}
+
+.advisor-alert-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 9px;
+  margin-bottom: 9px;
+  font-size: 14.5px;
+}
+
+.advisor-merchant-strip {
+  background: linear-gradient(180deg, #fff8e1 0%, #fbe3a1 100%);
+  border: 2px solid #c68627;
+}
+
+.advisor-prison-strip {
+  background: #f3edf8;
+  border: 2px solid #7c5ba6;
+}
+
+.advisor-food-strip {
+  background: #fdecec;
+  border: 2px solid #c9372c;
+}
+
+.advisor-section-title {
+  margin: 12px 0 8px;
+  font-size: 16px;
+  color: #7a1f16;
+  border-left: 4px solid #a82820;
+  padding-left: 8px;
+}
+
+.advisor-list,
+.prison-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.advisor-card,
+.prison-card {
+  background: #fffdf7;
+  border: 1.5px solid #cbb184;
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.advisor-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.advisor-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.advisor-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 16.5px;
+  margin-bottom: 3px;
+}
+
+.advisor-city-pill {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f2e4c7;
+  color: #5b3b18;
+}
+
+.advisor-act-btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px !important;
+}
+
+.prison-orig-tag,
+.prison-turns-tag {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #efe6d6;
+  color: #5a4632;
+}
+
+.prison-loyalty-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 13.5px;
+}
+
+.prison-loy-bar {
+  flex: 1;
+  min-width: 90px;
+  height: 9px;
+  border-radius: 999px;
+  background: #e5d8be;
+  overflow: hidden;
+}
+
+.prison-loy-bar > div {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.prison-rate-tag {
+  font-size: 13.5px;
+  color: #1f6b3d;
+}
+
+.prison-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.prison-btn {
+  min-height: 44px;
+  font-size: 14.5px !important;
+  padding: 8px 10px !important;
+}
+
+.prison-btn-danger {
+  border-color: #b82c22 !important;
+  color: #8f1d14 !important;
+}
+
+/* 比武大會 */
+.tourney-pick-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.tourney-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 2px solid #d4be96;
+  background: #fffdf7;
+  cursor: pointer;
+}
+
+.tourney-pick-card.selected {
+  border-color: #b82c22;
+  background: #fff2dc;
+}
+
+.tourney-pick-card input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #b82c22;
+}
+
+.tourney-banner {
+  text-align: center;
+  padding: 14px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff9ec 0%, #f4e1b8 100%);
+  border: 2px solid #c68627;
+  margin-bottom: 12px;
+}
+
+.tourney-banner.champ {
+  background: linear-gradient(180deg, #fff7d4 0%, #f5cb6c 100%);
+  border-color: #b82c22;
+}
+
+.tourney-reward-pill {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.78);
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #7a1f16;
+}
+
+.tourney-round-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tourney-bout {
+  background: #fffdf7;
+  border: 1.5px solid #cfb68a;
+  border-radius: 9px;
+  padding: 9px 10px;
+}
+
+.tourney-bout-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #8a5a18;
+  margin-bottom: 5px;
+}
+
+.tourney-bout-vs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tourney-fighter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 7px;
+  font-size: 13.5px;
+}
+
+.tourney-fighter small {
+  display: block;
+  font-size: 11.5px;
+  color: #6c5740;
+}
+
+.tourney-fighter.winner {
+  background: #eef9f0;
+  border: 1.5px solid #2e8b57;
+}
+
+.tourney-fighter.loser {
+  opacity: 0.58;
+  background: #f5f0e6;
+}
+
+.tourney-vs-badge {
+  font-weight: 900;
+  color: #a82820;
+  font-size: 13px;
+}
+
+.tourney-bout-desc {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: #4f3b26;
+}
+
+/* 修練與拜師 */
+.train-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.train-mode-tabs .mp-btn {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+.train-stat-btns {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+}
+
+.train-stat-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 6px;
+  border-radius: 9px;
+  border: 2px solid #cbb184;
+  background: #fffdf7;
+  cursor: pointer;
+  font-size: 14px;
+  color: #4f3b26;
+}
+
+.train-stat-btn strong {
+  font-size: 19px;
+  color: #8f2318;
+}
+
+.train-stat-btn.active {
+  border-color: #b82c22;
+  background: #fff2dc;
+  box-shadow: 0 2px 8px rgba(184, 44, 34, 0.2);
+}
+
+/* 黑市商人 */
+.merchant-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.merchant-item-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 2px solid #cca96e;
+  background: #fffcf4;
+}
+
+.merchant-item-card.sold {
+  opacity: 0.58;
+  background: #f2ece0;
+  border-color: #c7bda8;
+}
+
+.merchant-item-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff4d2 0%, #edd193 100%);
+  border: 1.5px solid #c68627;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.merchant-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.merchant-item-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  margin-bottom: 3px;
+}
+
+.merchant-item-desc {
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.merchant-buy-btn {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 14px !important;
+  font-size: 15px !important;
+}
+
+@media (max-width: 860px) {
+  .advisor-alert-strip,
+  .merchant-item-card,
+  .free-alert-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .merchant-buy-btn,
+  .advisor-alert-strip button {
+    width: 100%;
+    min-height: 46px;
+    font-size: 16px !important;
+  }
+  .tourney-pick-list,
+  .tourney-round-grid {
+    grid-template-columns: 1fr;
+  }
+  .prison-actions-grid {
+    grid-template-columns: 1fr;
+  }
+  .train-stat-btns {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .train-stat-btn {
+    min-height: 54px;
+    font-size: 15px;
+  }
+}
+

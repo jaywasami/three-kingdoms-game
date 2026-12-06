@@ -694,6 +694,31 @@
     document.getElementById('hud-troops').textContent = myTroops.toLocaleString();
     document.getElementById('hud-reputation').textContent = pf.reputation;
 
+    // 🔔 情報雷達（在野名將、糧食預警、可勸降俘虜、黑市來訪）紅點提示
+    const advReport = GameEngine.getAdvisorReport(state);
+    const advBadge = document.getElementById('advisor-badge');
+    const advBtn = document.getElementById('btn-advisor');
+    if (advBadge) {
+      advBadge.textContent = advReport.totalAlerts;
+      advBadge.classList.toggle('hidden', advReport.totalAlerts <= 0);
+    }
+    if (advBtn) {
+      advBtn.classList.toggle('advisor-alert', advReport.freeOfficers.length > 0 || advReport.lowFoodCities.length > 0);
+    }
+
+    // ⛓️ 大牢俘虜人數徽章
+    const prisBadge = document.getElementById('prison-badge');
+    if (prisBadge) {
+      prisBadge.textContent = advReport.prisoners.length;
+      prisBadge.classList.toggle('hidden', advReport.prisoners.length <= 0);
+    }
+
+    // 🏮 雲遊黑市商人來訪發光提示
+    const merBadge = document.getElementById('merchant-badge');
+    const merBtn = document.getElementById('btn-merchant');
+    if (merBadge) merBadge.classList.toggle('hidden', !advReport.merchantActive);
+    if (merBtn) merBtn.classList.toggle('merchant-live', advReport.merchantActive);
+
     // 任務可領獎紅點提示
     const qStatus = GameEngine.getQuestsStatus(state);
     const qBadge = document.getElementById('quest-badge');
@@ -926,7 +951,17 @@
     const freeLocal = GameEngine.getFreeOfficersInCity(state, city.id);
     const friendAdj = city.adj.map(id => state.cities[id]).filter(c => c && c.owner === state.playerFaction);
 
-    container.innerHTML = `
+    const freeAlertHtml = freeLocal.length > 0 ? `
+      <button type="button" class="free-alert-banner" data-act="open-advisor-free">
+        <div>
+          <strong>🌟 本城藏有 ${freeLocal.length} 位在野名將！</strong>
+          <div style="font-size:13.5px;color:#5b3812;">${freeLocal.slice(0, 4).map(o => o.name).join('、')}${freeLocal.length > 4 ? '等' : ''}正在城中隱居，點此立刻招攬！</div>
+        </div>
+        <span class="ac-cost" style="background:#b82c22;color:#fff;padding:5px 10px;border-radius:6px;">馬上招攬 →</span>
+      </button>
+    ` : '';
+
+    container.innerHTML = freeAlertHtml + `
       <button class="action-card" data-act="search" ${readyOffs.length === 0 ? 'disabled' : ''}>
         <div>
           <div class="ac-title">🔍 探索人才與尋寶</div>
@@ -940,6 +975,13 @@
           <div class="ac-desc">邀請在野賢才，或挖角相鄰敵城忠誠偏低的敵將（附成功率 %）</div>
         </div>
         <span class="ac-cost">180 金</span>
+      </button>
+      <button class="action-card" data-act="train" ${readyOffs.length === 0 ? 'disabled' : ''} style="border-color:#c68627;background:#fff8eb;">
+        <div>
+          <div class="ac-title" style="color:#8f4a06;">🔥 武將閉關修練／拜師學藝</div>
+          <div class="ac-desc">永久提升武將五項能力，還能向同城名師拜師學絕學特技！</div>
+        </div>
+        <span class="ac-cost">200～450 金</span>
       </button>
       <button class="action-card" data-act="reward" ${allOffs.length === 0 ? 'disabled' : ''}>
         <div>
@@ -971,6 +1013,14 @@
       </button>
     `;
 
+    const freeBanner = container.querySelector('[data-act="open-advisor-free"]');
+    if (freeBanner) {
+      freeBanner.addEventListener('click', () => {
+        SoundFX.click();
+        openAdvisorModal();
+      });
+    }
+
     container.querySelector('[data-act="search"]').addEventListener('click', () => {
       SoundFX.click();
       openOfficerPickerModal('指派武將執行：探索人才（建議高魅力／智力）', readyOffs, 'cha', (oid) => {
@@ -985,6 +1035,11 @@
     container.querySelector('[data-act="recruit"]').addEventListener('click', () => {
       SoundFX.click();
       openRecruitModal(city, readyOffs);
+    });
+
+    container.querySelector('[data-act="train"]').addEventListener('click', () => {
+      SoundFX.click();
+      openTrainOfficerModal(city.id, null);
     });
 
     container.querySelector('[data-act="reward"]').addEventListener('click', () => {
@@ -1011,8 +1066,25 @@
   function renderSchemeTab(container, city, readyOffs) {
     const enemyAdj = city.adj.map(id => state.cities[id]).filter(c => c && c.owner !== state.playerFaction);
     const disabled = readyOffs.length === 0 || enemyAdj.length === 0;
+    const spied = enemyAdj.filter(c => c.sabotagedBy === state.playerFaction && (c.sabotageTurns || 0) > 0);
 
-    container.innerHTML = (enemyAdj.length === 0 ? `<div class="info-notice">本城四周皆為自家領地，請選擇前線與敵城接壤的城池施展計謀！</div>` : '') + `
+    container.innerHTML =
+      (enemyAdj.length === 0 ? `<div class="info-notice">本城四周皆為自家領地，請選擇前線與敵城接壤的城池施展計謀！</div>` : '') +
+      (spied.length > 0 ? `<div class="info-notice" style="background:#fff4db;border-color:#c68627;margin-bottom:8px;">🚪 <strong>內應已就位：</strong>${spied.map(c => `${c.name}（剩 ${c.sabotageTurns} 回合）`).join('、')} — 現在出兵攻城，城防直接減半！</div>` : '') + `
+      <button class="action-card" data-scheme="burn_food" ${disabled ? 'disabled' : ''} style="border-color:#b82c22;background:#fff6ed;">
+        <div>
+          <div class="ac-title" style="color:#a82820;">🌾🔥 潛入燒糧（新陰招！）</div>
+          <div class="ac-desc">專燒敵城 55%～68% 軍糧並大幅重創士氣，讓敵軍未戰先斷糧！</div>
+        </div>
+        <span class="ac-cost">250 金</span>
+      </button>
+      <button class="action-card" data-scheme="bribe_gate" ${disabled ? 'disabled' : ''} style="border-color:#8a4a06;background:#fff9eb;">
+        <div>
+          <div class="ac-title" style="color:#8a4a06;">🚪🗝️ 買通城門內應（新陰招！）</div>
+          <div class="ac-desc">收買敵城守軍（持續 3 回合），下次攻城直接城防減半、開戰重擊！</div>
+        </div>
+        <span class="ac-cost">350 金</span>
+      </button>
       <button class="action-card" data-scheme="fire" ${disabled ? 'disabled' : ''}>
         <div>
           <div class="ac-title">🔥 潛入火計</div>
@@ -1061,6 +1133,13 @@
         </div>
         <span class="ac-cost">大軍出擊 →</span>
       </button>
+      <button class="action-card" data-act="tournament" style="border-color:#c68627;background:#fffaf0;">
+        <div>
+          <div class="ac-title" style="color:#8a4a06;">🏟️ 全國比武大會（8強擂台賽）</div>
+          <div class="ac-desc">派出我方猛將與天下名將單挑爭霸，奪冠贏重金、名聲與絕世寶物！</div>
+        </div>
+        <span class="ac-cost">500 金 →</span>
+      </button>
       <div class="info-notice">
         <strong>兵種相剋口訣：</strong><br/>
         🐎 <strong>騎兵</strong> 剋 🏹 <strong>弓兵</strong><br/>
@@ -1073,6 +1152,10 @@
     container.querySelector('[data-act="march"]').addEventListener('click', () => {
       SoundFX.click();
       openMarchModal(city.id, null);
+    });
+    container.querySelector('[data-act="tournament"]').addEventListener('click', () => {
+      SoundFX.click();
+      openTournamentModal();
     });
   }
 
@@ -1132,8 +1215,9 @@
     const sk = GameData.SKILLS[o.skill];
     const tr = GameData.TROOP_TYPES[o.troop];
     const eff = GameEngine.getEffectiveStats(state, o);
-    const facName = o.factionId ? state.factions[o.factionId]?.name : '在野未仕';
-    const cityName = o.cityId ? state.cities[o.cityId]?.name : '未知';
+    const isPrison = o.factionId === '__prison__';
+    const facName = isPrison ? '⛓️ 大牢收押中' : (o.factionId ? (state.factions[o.factionId]?.name || '在野未仕') : '在野未仕');
+    const cityName = isPrison ? '大牢' : (o.cityId ? state.cities[o.cityId]?.name : '未知');
     const isMine = o.factionId === state.playerFaction;
 
     const fmtStat = (val, bon) => bon ? `${val}<small style="font-size:11px;color:#1f7a44;">(+${bon})</small>` : `${val}`;
@@ -1167,11 +1251,25 @@
       </div>
     `;
     const btns = [];
+    if (isMine && !o.acted && o.cityId) {
+      btns.push({
+        text: '🔥 閉關修練／拜師',
+        cls: 'btn-outline',
+        onClick: () => openTrainOfficerModal(o.cityId, o.id)
+      });
+    }
     if (isMine) {
       btns.push({
         text: '💎 為他裝備／更換寶物',
         cls: 'btn-primary',
         onClick: () => openTreasuryModal(o.id)
+      });
+    }
+    if (isPrison) {
+      btns.push({
+        text: '⛓️ 前往大牢勸降／贖金',
+        cls: 'btn-primary',
+        onClick: () => openPrisonModal()
       });
     }
     btns.push({ text: '關閉', cls: 'btn-secondary', onClick: closeModal });
@@ -1650,14 +1748,21 @@
   }
 
   function openSchemeModal(city, enemyAdj, readyOffs, schemeType) {
-    const names = { fire: '🔥 潛入火計', discord: '🗣️ 離間計', rumor: '📜 流言動搖' };
+    const names = {
+      fire: '🔥 潛入火計',
+      discord: '🗣️ 離間計',
+      rumor: '📜 流言動搖',
+      burn_food: '🌾🔥 潛入燒糧',
+      bribe_gate: '🚪🗝️ 買通城門內應'
+    };
+    const cost = (GameEngine.SCHEME_COSTS && GameEngine.SCHEME_COSTS[schemeType]) || 200;
     const sorted = [...readyOffs].sort((a, b) => b.int - a.int);
 
     const html = `
       <div class="form-group">
         <label>一、選擇目標敵城</label>
         <select id="sc-target" class="form-select">
-          ${enemyAdj.map(c => `<option value="${c.id}">${c.name}（${state.factions[c.owner].name}軍・兵力 ${c.troops.toLocaleString()}・城防 ${c.defense}）</option>`).join('')}
+          ${enemyAdj.map(c => `<option value="${c.id}">${c.name}（${state.factions[c.owner].name}軍・兵力 ${c.troops.toLocaleString()}・糧 ${c.food.toLocaleString()}・城防 ${c.defense}${c.sabotagedBy === state.playerFaction && (c.sabotageTurns || 0) > 0 ? '・🗝️已有內應' : ''}）</option>`).join('')}
         </select>
       </div>
       <div class="form-group">
@@ -1667,13 +1772,13 @@
         </select>
       </div>
       <div id="sc-rate-box" class="rate-preview-box"></div>
-      <div class="info-notice">施展計謀將花費 <strong>200 金</strong>，擁有「神算、鬼謀、火神、連環、傾城」特技的軍師成功率與效果會大幅提高！</div>
+      <div class="info-notice">施展此計將花費 <strong>${cost} 金</strong>，擁有「神算、鬼謀、火神、連環、傾城」特技的軍師成功率與效果會大幅提高！</div>
     `;
 
-    openModal(names[schemeType], html, [
+    openModal(names[schemeType] || '施展計謀', html, [
       { text: '取消', cls: 'btn-outline', onClick: closeModal },
       {
-        text: '發動計謀（200 金）',
+        text: `發動計謀（${cost} 金）`,
         cls: 'btn-primary',
         onClick: () => {
           const targetId = document.getElementById('sc-target').value;
@@ -1681,10 +1786,10 @@
           const res = GameEngine.doScheme(state, city.id, targetId, oid, schemeType);
           closeModal();
           if (res.success) {
-            if (schemeType === 'fire') SoundFX.fire();
+            if (schemeType === 'fire' || schemeType === 'burn_food') SoundFX.fire();
             else SoundFX.domestic();
           }
-          showToast(res.msg, 4500);
+          showToast(res.msg, 4800);
           renderAll();
         }
       }
@@ -1736,7 +1841,8 @@
         <select id="march-target" class="form-select">
           ${enemyAdj.map(c => {
             const ally = GameEngine.isAllied(state, state.playerFaction, c.owner);
-            return `<option value="${c.id}" ${c.id === defaultTarget ? 'selected' : ''}>${c.name}（${state.factions[c.owner].name}軍・守兵 ${c.troops.toLocaleString()}・城防 ${c.defense}${ally ? '・⚠同盟中' : ''}）</option>`;
+            const hasSpy = c.sabotagedBy === state.playerFaction && (c.sabotageTurns || 0) > 0;
+            return `<option value="${c.id}" ${c.id === defaultTarget ? 'selected' : ''}>${c.name}（${state.factions[c.owner].name}軍・守兵 ${c.troops.toLocaleString()}・城防 ${c.defense}${hasSpy ? '・🚪內應就位!' : ''}${ally ? '・⚠同盟中' : ''}）</option>`;
           }).join('')}
         </select>
       </div>
@@ -2247,7 +2353,7 @@
     }
   }
 
-  // ==================== 戰後俘虜處置視窗 ====================
+  // ==================== 戰後俘虜處置視窗（新增收押進大牢！） ====================
   function openPrisonerModal(prisonerIds, cityName) {
     const queue = [...prisonerIds];
     function nextPrisoner() {
@@ -2269,12 +2375,12 @@
           </div>
           <div style="margin-top:6px;"><span class="skill-pill">專屬特技：${GameData.SKILLS[o.skill].name}</span> ${GameData.SKILLS[o.skill].desc}</div>
         </div>
-        <p style="text-align:center;">請問主公要如何處置這位俘虜？</p>
+        <p style="text-align:center;font-size:15px;">請問主公要如何處置這位俘虜？（若當場招降失敗，也會自動押進大牢！）</p>
       `;
 
       openModal(`${cityName} 戰後處置俘虜`, html, [
         {
-          text: '斬首示眾（名聲 -8）',
+          text: '⚔️ 斬首（名聲 -8）',
           cls: 'btn-outline',
           onClick: () => {
             const msg = GameEngine.handlePrisoner(state, pid, 'execute', selectedCityId);
@@ -2284,8 +2390,8 @@
           }
         },
         {
-          text: '大方釋放（名聲 +8）',
-          cls: 'btn-secondary',
+          text: '🕊️ 釋放（名聲 +8）',
+          cls: 'btn-outline',
           onClick: () => {
             const msg = GameEngine.handlePrisoner(state, pid, 'release', selectedCityId);
             closeModal();
@@ -2294,13 +2400,24 @@
           }
         },
         {
-          text: `誠心招降（成功率 ${GameEngine.calcPrisonerRecruitRate(state, pid).pct}%）`,
+          text: '⛓️ 押進大牢',
+          cls: 'btn-secondary',
+          onClick: () => {
+            const msg = GameEngine.handlePrisoner(state, pid, 'imprison', selectedCityId);
+            SoundFX.click();
+            closeModal();
+            showToast(msg, 4500);
+            nextPrisoner();
+          }
+        },
+        {
+          text: `🤝 當場招降（${GameEngine.calcPrisonerRecruitRate(state, pid).pct}%）`,
           cls: 'btn-primary',
           onClick: () => {
             const msg = GameEngine.handlePrisoner(state, pid, 'recruit', selectedCityId);
             SoundFX.recruit();
             closeModal();
-            showToast(msg, 4200);
+            showToast(msg, 4500);
             nextPrisoner();
           }
         }
@@ -2309,16 +2426,30 @@
     nextPrisoner();
   }
 
-  // ==================== 結束回合流程 ====================
+  // ==================== 結束回合流程（整合在野名將通知・黑市來訪・大牢快報） ====================
   function handleEndTurn() {
     if (!state || state.status !== 'playing') return;
     SoundFX.turn();
     const res = GameEngine.advanceTurn(state);
     renderAll();
 
-    const seasonNote = res.isHarvest ? '🌾 豐收之月！各城糧倉滿載！' : '';
+    const seasonNote = res.isHarvest ? '🌾 豐收之月！' : '';
     const incSign = res.playerFoodInc >= 0 ? `+${res.playerFoodInc}` : `${res.playerFoodInc}`;
-    showToast(`${state.year}年${state.month}月到來！${seasonNote} 本月淨收益：金 +${res.playerGoldInc}、糧 ${incSign}（已自動存檔）`, 3800);
+    const alertBits = [];
+    if (res.merchantArrived) {
+      const mc = state.cities[res.merchantArrived.cityId];
+      alertBits.push(`🏮 黑市商人來到【${mc ? mc.name : '我城'}】！`);
+    }
+    if (res.prisonEscapes && res.prisonEscapes.length > 0) {
+      alertBits.push(`⛓️ ${res.prisonEscapes.join('、')} 越獄逃走！`);
+    }
+    if (res.advisorReport && res.advisorReport.freeOfficers.length > 0) {
+      const fList = res.advisorReport.freeOfficers;
+      const topNames = fList.slice(0, 2).map(x => `${x.officer.name}(${x.city.name})`).join('、');
+      alertBits.push(`🔔 發現 ${fList.length} 位在野名將：${topNames}${fList.length > 2 ? '等' : ''}，點「🔔 情報」一鍵招攬！`);
+    }
+    const extraNotice = alertBits.length > 0 ? ' ｜ ' + alertBits.join(' ') : '';
+    showToast(`${state.year}年${state.month}月到來！${seasonNote}金 +${res.playerGoldInc}、糧 ${incSign}${extraNotice}`, alertBits.length > 0 ? 6000 : 3800);
 
     if (state.status === 'victory' || state.status === 'defeat') {
       openEndingModal();
@@ -2342,6 +2473,580 @@
     if (res.triggeredEvent) {
       openHistoricalEventModal(res.triggeredEvent);
     }
+  }
+
+  // ==================== 🔔 在野名將通知＋軍師情報雷達 ====================
+  function openAdvisorModal() {
+    const rep = GameEngine.getAdvisorReport(state);
+    const pf = state.playerFaction;
+
+    const freeHtml = rep.freeOfficers.length === 0
+      ? `<div class="info-notice">目前自家城池內暫時沒有在野名將（多派武將「探索人才」或開啟歷代名將包會發現更多名將！）。</div>`
+      : rep.freeOfficers.map(({ officer: o, city }) => {
+          const sk = GameData.SKILLS[o.skill];
+          const readyInCity = GameEngine.getReadyOfficers(state, city.id).sort((a, b) => b.cha - a.cha);
+          const bestExec = readyInCity[0] || null;
+          const rateInfo = bestExec ? GameEngine.calcRecruitRate(state, bestExec.id, o.id) : null;
+          const canRecruit = !!(bestExec && city.gold >= 180);
+          const eraBadge = o.eraTag ? `<span class="era-tag era-${o.eraTag}">${o.eraTag}</span>` : '';
+          return `
+            <div class="advisor-card">
+              <div class="advisor-card-top">
+                ${PortraitKit.renderPortraitHtml(o, 'sm')}
+                <div class="advisor-card-info">
+                  <div class="advisor-card-head">
+                    <strong>${o.name}</strong>
+                    ${eraBadge}
+                    <span class="skill-pill">${sk ? sk.name : ''}</span>
+                    <span class="advisor-city-pill">📍 ${city.name}</span>
+                  </div>
+                  <div class="pack-off-stats">統<b>${o.lea}</b> 武<b>${o.war}</b> 智<b>${o.int}</b> 政<b>${o.pol}</b> 魅<b>${o.cha}</b></div>
+                  <div class="pack-off-bio">${o.bio}</div>
+                </div>
+              </div>
+              <div class="advisor-card-actions">
+                ${canRecruit
+                  ? `<button type="button" class="btn-primary advisor-act-btn" data-quick-recruit="${o.id}" data-city-id="${city.id}" data-exec-id="${bestExec.id}">🤝 派 ${bestExec.name} 一鍵登庸（${rateInfo.pct}%・180金）</button>`
+                  : `<button type="button" class="btn-outline advisor-act-btn" data-jump-city="${city.id}">${!bestExec ? `⚠️ ${city.name} 本回合無待命武將（跳轉城池）` : `⚠️ ${city.name} 金錢不足 180（跳轉城池）`}</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    const html = `
+      <div class="advisor-summary-bar">
+        <span>🌟 在野名將 <strong>${rep.freeOfficers.length}</strong> 位</span>
+        <span>⛓️ 可勸降俘虜 <strong>${rep.readyPrisoners.length}</strong> 位</span>
+        <span>🌾 缺糧預警 <strong>${rep.lowFoodCities.length}</strong> 城</span>
+        <span>🏮 黑市商人 <strong>${rep.merchantActive ? '來訪中！' : '未到'}</strong></span>
+      </div>
+
+      ${rep.merchantActive ? `
+        <div class="advisor-alert-strip advisor-merchant-strip">
+          <div>
+            <strong>🏮 雲遊黑市商人正在【${state.cities[state.merchant.cityId]?.name || '我城'}】擺攤！</strong>
+            <div style="font-size:13.5px;color:#5b3812;">快去搶購罕見神兵寶物、超值軍糧與永久屬性秘典！</div>
+          </div>
+          <button type="button" id="adv-go-merchant" class="btn-primary">逛黑市 →</button>
+        </div>
+      ` : ''}
+
+      ${rep.readyPrisoners.length > 0 ? `
+        <div class="advisor-alert-strip advisor-prison-strip">
+          <div>
+            <strong>⛓️ 大牢中有 ${rep.readyPrisoners.length} 位俘虜心防動搖，現在超好勸降！</strong>
+            <div style="font-size:13.5px;color:#5a4632;">${rep.readyPrisoners.map(p => `${p.officer.name}(忠${p.officer.loyalty})`).join('、')}</div>
+          </div>
+          <button type="button" id="adv-go-prison" class="btn-primary">進大牢勸降 →</button>
+        </div>
+      ` : ''}
+
+      ${rep.lowFoodCities.length > 0 ? `
+        <div class="advisor-alert-strip advisor-food-strip">
+          <div>
+            <strong>🌾 糧食偏低預警（${rep.lowFoodCities.length} 座城）：</strong>
+            <div style="font-size:13.5px;color:#7a1f16;">${rep.lowFoodCities.map(x => `${x.city.name}（現糧 ${x.city.food.toLocaleString()}）`).join('、')}</div>
+          </div>
+          <button type="button" id="adv-go-grain" class="btn-primary" data-food-city="${rep.lowFoodCities[0].city.id}">去買糧 →</button>
+        </div>
+      ` : ''}
+
+      <h4 class="advisor-section-title">🌟 自家城池在野名將一覽（共 ${rep.freeOfficers.length} 位，點按鈕直接招攬！）</h4>
+      <div class="advisor-list">${freeHtml}</div>
+    `;
+
+    openModal('🔔 軍師情報雷達・在野名將通知', html, [
+      { text: '關閉', cls: 'btn-secondary', onClick: closeModal }
+    ], { wide: true });
+
+    const goMer = document.getElementById('adv-go-merchant');
+    if (goMer) goMer.addEventListener('click', () => { SoundFX.click(); openMerchantModal(); });
+    const goPri = document.getElementById('adv-go-prison');
+    if (goPri) goPri.addEventListener('click', () => { SoundFX.click(); openPrisonModal(); });
+    const goGrn = document.getElementById('adv-go-grain');
+    if (goGrn) goGrn.addEventListener('click', () => { SoundFX.click(); openGrainTradeModal(state.cities[goGrn.dataset.foodCity]); });
+
+    document.querySelectorAll('[data-quick-recruit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = GameEngine.doRecruit(state, btn.dataset.cityId, btn.dataset.execId, btn.dataset.quickRecruit);
+        if (res.success) SoundFX.recruit();
+        else SoundFX.click();
+        showToast(res.msg, 4200);
+        renderAll();
+        openAdvisorModal();
+      });
+    });
+
+    document.querySelectorAll('[data-jump-city]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        selectedCityId = btn.dataset.jumpCity;
+        closeModal();
+        renderAll();
+      });
+    });
+  }
+
+  // ==================== ⛓️ 大牢管理視窗（勸降・勒索贖金・釋放・處斬） ====================
+  function openPrisonModal() {
+    const prisoners = GameEngine.getPrisoners(state);
+    const pf = state.playerFaction;
+    const readyAll = GameEngine.getFactionOfficers(state, pf)
+      .filter(o => !o.acted)
+      .sort((a, b) => b.cha - a.cha);
+    const defaultPersuaderId = readyAll[0]?.id || '';
+
+    if (prisoners.length === 0) {
+      openModal('⛓️ 國家大牢', `
+        <div class="info-notice" style="text-align:center;padding:24px 16px;">
+          <div style="font-size:38px;margin-bottom:8px;">⛓️</div>
+          <strong style="font-size:18px;">大牢目前空無一人</strong>
+          <p style="margin-top:8px;color:#5a4632;">出兵打贏攻城戰或單挑生擒敵將時，選擇「⛓️ 押進大牢」（或當場招降失敗自動收押），就能把敵國名將關進來慢慢勸降，或跟敵國勒索大筆贖金與軍糧！</p>
+        </div>
+      `, [{ text: '關閉', cls: 'btn-secondary', onClick: closeModal }]);
+      return;
+    }
+
+    const html = `
+      <div class="info-notice" style="margin-bottom:10px;">
+        關在大牢裡的俘虜，每過 1 個月忠誠度都會下降 4～7 點！派高魅力名將勸降（免費，消耗該武將本回合行動），或直接向敵國勒索重金軍糧換贖金！
+      </div>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>選擇負責進去勸降的我方說客（本回合待命武將，依魅力排序）：</label>
+        <select id="prison-persuader" class="form-select">
+          ${readyAll.length === 0
+            ? `<option value="">（本回合已無待命武將，下回合即可繼續勸降）</option>`
+            : readyAll.map(o => {
+                const eff = GameEngine.getEffectiveStats(state, o);
+                const sk = GameData.SKILLS[o.skill];
+                return `<option value="${o.id}">${o.name}（魅力 ${eff.cha}・特技：${sk.name}・駐守 ${state.cities[o.cityId]?.name || ''}）</option>`;
+              }).join('')
+          }
+        </select>
+      </div>
+      <div id="prison-list" class="prison-list"></div>
+    `;
+
+    openModal(`⛓️ 國家大牢（收押中 ${prisoners.length} 位俘虜）`, html, [
+      { text: '關閉', cls: 'btn-secondary', onClick: closeModal }
+    ], { wide: true });
+
+    function renderPrisonList() {
+      const perId = document.getElementById('prison-persuader')?.value || '';
+      const listEl = document.getElementById('prison-list');
+      if (!listEl) return;
+      listEl.innerHTML = prisoners.map(p => {
+        const o = p.officer;
+        const sk = GameData.SKILLS[o.skill];
+        const rateInfo = GameEngine.calcPrisonPersuadeRate(state, o.id, perId);
+        const ransom = GameEngine.calcPrisonRansom(state, o.id);
+        const loyColor = o.loyalty <= 55 ? '#1f7a44' : o.loyalty <= 75 ? '#c68627' : '#b82c22';
+        return `
+          <div class="prison-card">
+            <div class="advisor-card-top">
+              ${PortraitKit.renderPortraitHtml(o, 'sm', 'enemy-border')}
+              <div class="advisor-card-info">
+                <div class="advisor-card-head">
+                  <strong>${o.name}</strong>
+                  <span class="skill-pill">${sk ? sk.name : ''}</span>
+                  <span class="prison-orig-tag">原屬：${p.origFactionName}${p.origAlive ? '' : '（已滅亡）'}</span>
+                  <span class="prison-turns-tag">已關 ${p.turnsHeld} 月</span>
+                </div>
+                <div class="pack-off-stats">統<b>${o.lea}</b> 武<b>${o.war}</b> 智<b>${o.int}</b> 政<b>${o.pol}</b> 魅<b>${o.cha}</b></div>
+                <div class="prison-loyalty-row">
+                  <span>忠誠心防：<strong style="color:${loyColor};">${o.loyalty}</strong></span>
+                  <div class="prison-loy-bar"><div style="width:${o.loyalty}%;background:${loyColor};"></div></div>
+                  <span class="prison-rate-tag">勸降機率 <strong>${rateInfo.pct}%</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="prison-actions-grid">
+              <button type="button" class="btn-primary prison-btn" data-pr-act="persuade" data-pr-id="${o.id}" ${!perId ? 'disabled' : ''}>
+                🤝 派將勸降（${rateInfo.pct}%）
+              </button>
+              <button type="button" class="btn-secondary prison-btn" data-pr-act="ransom" data-pr-id="${o.id}" ${!p.origAlive ? 'disabled' : ''}>
+                💰 要贖金（+${ransom.gold}金/+${ransom.food}糧）
+              </button>
+              <button type="button" class="btn-outline prison-btn" data-pr-act="release" data-pr-id="${o.id}">
+                🕊️ 釋放（名聲+6）
+              </button>
+              <button type="button" class="btn-outline prison-btn prison-btn-danger" data-pr-act="execute" data-pr-id="${o.id}">
+                ⚔️ 處斬（名聲-8）
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-pr-act]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.prAct;
+          const oid = btn.dataset.prId;
+          let res;
+          if (act === 'persuade') {
+            res = GameEngine.persuadePrisoner(state, oid, perId, selectedCityId);
+            if (res.success) SoundFX.recruit();
+            else SoundFX.click();
+          } else if (act === 'ransom') {
+            res = GameEngine.ransomPrisoner(state, oid);
+            if (res.ok) SoundFX.domestic();
+          } else if (act === 'release') {
+            res = GameEngine.releasePrisoner(state, oid);
+            SoundFX.click();
+          } else if (act === 'execute') {
+            res = GameEngine.executePrisoner(state, oid);
+            SoundFX.click();
+          }
+          showToast(res.msg, 4500);
+          renderAll();
+          openPrisonModal();
+        });
+      });
+    }
+
+    const selEl = document.getElementById('prison-persuader');
+    if (selEl) selEl.addEventListener('change', renderPrisonList);
+    renderPrisonList();
+  }
+
+  // ==================== 🏟️ 全國比武大會（8 強單挑淘汰賽！） ====================
+  function openTournamentModal() {
+    const check = GameEngine.canHostTournament(state);
+    const pf = state.playerFaction;
+    const myOffs = GameEngine.getFactionOfficers(state, pf)
+      .map(o => ({ o, eff: GameEngine.getEffectiveStats(state, o) }))
+      .sort((a, b) => b.eff.war - a.eff.war);
+
+    const html = `
+      <div class="info-notice" style="margin-bottom:12px;">
+        <strong>🏟️ 天下第一武道會（8 強單挑淘汰賽）</strong><br/>
+        花費主城【${check.capitalName}】<strong>500 金</strong>舉辦盛大比武大會（目前主城金錢：${check.capitalGold.toLocaleString()} 金），系統將邀請全天下最頂尖的 7 位猛將與你派出的愛將一決勝負！<br/>
+        🏆 <strong>冠軍獎勵</strong>：+1,200 金、名聲 +22、全軍士氣 +15、愛將武力永久 +2，再送 <strong>1 件隨機失落名器寶物</strong>！
+      </div>
+      ${check.cooldown > 0 ? `<div class="info-notice" style="background:#fde8e6;border-color:#c9372c;color:#8f1d14;">⏳ 比武大會冷卻中，再等 <strong>${check.cooldown} 個月</strong> 即可再次舉辦！</div>` : ''}
+      <div class="form-group">
+        <label>挑選代表我軍出戰的猛將（武力＋神兵寶物＋特技越高越猛！）：</label>
+        <div class="tourney-pick-list">
+          ${myOffs.slice(0, 24).map(({ o, eff }, idx) => {
+            const sk = GameData.SKILLS[o.skill];
+            return `
+              <label class="tourney-pick-card ${idx === 0 ? 'selected' : ''}">
+                <input type="radio" name="tourney-champ" value="${o.id}" ${idx === 0 ? 'checked' : ''} />
+                ${PortraitKit.renderPortraitHtml(o, 'sm')}
+                <div style="min-width:0;flex:1;">
+                  <div style="font-weight:800;font-size:16px;">${o.name} <span class="skill-pill">${sk.name}</span></div>
+                  <div style="font-size:14px;color:#8f2318;font-weight:800;">武力 ${eff.war}${eff.bonus.war ? `（含寶+${eff.bonus.war}）` : ''} ｜ 統率 ${eff.lea}</div>
+                </div>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    openModal('🏟️ 全國比武大會', html, [
+      { text: '取消', cls: 'btn-outline', onClick: closeModal },
+      {
+        text: check.cooldown > 0 ? `冷卻中（剩 ${check.cooldown} 月）` : '⚔️ 敲響戰鼓，立即開賽！（500 金）',
+        cls: 'btn-primary',
+        onClick: () => {
+          if (!check.ok) {
+            showToast(check.cooldown > 0 ? `還需再等 ${check.cooldown} 個月！` : `主城金錢不足 500 金！`);
+            return;
+          }
+          const picked = document.querySelector('input[name="tourney-champ"]:checked')?.value;
+          const res = GameEngine.runTournament(state, picked);
+          if (!res.ok) {
+            showToast(res.msg);
+            return;
+          }
+          SoundFX.drum();
+          renderAll();
+          openTournamentResultModal(res);
+        }
+      }
+    ], { wide: true });
+
+    document.querySelectorAll('.tourney-pick-card').forEach(lbl => {
+      lbl.addEventListener('click', () => {
+        document.querySelectorAll('.tourney-pick-card').forEach(x => x.classList.remove('selected'));
+        lbl.classList.add('selected');
+      });
+    });
+  }
+
+  function openTournamentResultModal(res) {
+    const renderBout = (m, label) => {
+      const aWin = m.winner.id === m.a.id;
+      const bWin = m.winner.id === m.b.id;
+      const oa = state.officers[m.a.id] || m.a;
+      const ob = state.officers[m.b.id] || m.b;
+      return `
+        <div class="tourney-bout">
+          <div class="tourney-bout-label">${label}</div>
+          <div class="tourney-bout-vs">
+            <div class="tourney-fighter ${aWin ? 'winner' : 'loser'}">
+              ${PortraitKit.renderPortraitHtml(oa, 'xs')}
+              <div><strong>${m.a.name}</strong><small>武${m.a.war}・${m.a.fac}</small></div>
+            </div>
+            <span class="tourney-vs-badge">VS</span>
+            <div class="tourney-fighter ${bWin ? 'winner' : 'loser'}">
+              ${PortraitKit.renderPortraitHtml(ob, 'xs')}
+              <div><strong>${m.b.name}</strong><small>武${m.b.war}・${m.b.fac}</small></div>
+            </div>
+          </div>
+          <div class="tourney-bout-desc">${m.desc}</div>
+        </div>
+      `;
+    };
+
+    const isChamp = res.champ.id === res.hero.id;
+    const html = `
+      <div class="tourney-banner ${isChamp ? 'champ' : ''}">
+        <div style="font-size:15px;font-weight:800;color:#8f2318;">我軍代表【${res.hero.name}】最終成績</div>
+        <div style="font-size:26px;font-weight:900;margin:4px 0;">${res.playerRank}</div>
+        <div style="font-size:14.5px;color:#3c2a18;">本屆天下第一武將：<strong>🏆 ${res.champ.name}</strong></div>
+        <div class="tourney-reward-pill">🎁 ${res.rewardText}</div>
+      </div>
+
+      <h4 class="advisor-section-title">⚔️ 八強戰果</h4>
+      <div class="tourney-round-grid">
+        ${res.qf.map((m, i) => renderBout(m, `八強第 ${i + 1} 場`)).join('')}
+      </div>
+      <h4 class="advisor-section-title">🔥 四強準決賽</h4>
+      <div class="tourney-round-grid">
+        ${res.sf.map((m, i) => renderBout(m, `準決賽第 ${i + 1} 場`)).join('')}
+      </div>
+      <h4 class="advisor-section-title">🏆 天下第一總決賽</h4>
+      <div class="tourney-round-grid" style="grid-template-columns:1fr;">
+        ${renderBout(res.finalMatch, '巔峰總決賽')}
+      </div>
+    `;
+    if (isChamp) SoundFX.victory();
+    openModal('🏟️ 全國比武大會・戰果榜', html, [
+      { text: '太精采了！', cls: 'btn-primary', onClick: closeModal }
+    ], { wide: true });
+  }
+
+  // ==================== 🔥 武將閉關修練＋拜師學藝視窗 ====================
+  function openTrainOfficerModal(cityId, preselectOfficerId = null) {
+    const city = state.cities[cityId];
+    if (!city || city.owner !== state.playerFaction) return;
+    const readyOffs = GameEngine.getReadyOfficers(state, cityId).sort((a, b) => (b.lea + b.war + b.int) - (a.lea + a.war + a.int));
+    if (readyOffs.length === 0) {
+      showToast(`${city.name} 本回合已無待命武將可修練！`);
+      return;
+    }
+
+    let selStuId = (preselectOfficerId && readyOffs.some(o => o.id === preselectOfficerId)) ? preselectOfficerId : readyOffs[0].id;
+    let mode = 'stat'; // 'stat' | 'skill'
+    let selStat = 'war';
+
+    const html = `
+      <div class="info-notice" style="margin-bottom:10px;">
+        📍 修練城池：<strong>${city.name}</strong>（目前金錢 <strong>${city.gold.toLocaleString()} 金</strong>）<br/>
+        💡 <strong>閉關修練（200金）</strong>：自己苦練，該能力永久 +1～3。<br/>
+        💡 <strong>拜師學藝（260金）</strong>：請同城該項能力高出 5 點以上的待命名師指點，一次永久 <strong>+3～6</strong>！<br/>
+        💡 <strong>傳授絕學（450金）</strong>：拜同城滿懷絕技的名師為師，直接學會他的專屬特技！
+      </div>
+      <div class="train-mode-tabs">
+        <button type="button" class="mp-btn mp-btn-accent" id="tr-tab-stat">🔥 提升五項能力</button>
+        <button type="button" class="mp-btn" id="tr-tab-skill">✨ 拜師學專屬特技</button>
+      </div>
+      <div class="form-group">
+        <label>一、選擇要修練／拜師的武將：</label>
+        <select id="tr-student" class="form-select">
+          ${readyOffs.map(o => `<option value="${o.id}" ${o.id === selStuId ? 'selected' : ''}>${o.name}（統${o.lea} 武${o.war} 智${o.int} 政${o.pol} 魅${o.cha}・特技：${GameData.SKILLS[o.skill].name}）</option>`).join('')}
+        </select>
+      </div>
+      <div id="tr-dynamic-area"></div>
+    `;
+
+    openModal(`🔥 武將修練與拜師學藝（${city.name}）`, html, [
+      { text: '取消', cls: 'btn-outline', onClick: closeModal },
+      {
+        text: '🔥 開始修練',
+        cls: 'btn-primary',
+        onClick: () => {
+          const stuId = document.getElementById('tr-student').value;
+          const mentorId = document.getElementById('tr-mentor')?.value || '';
+          let res;
+          if (mode === 'skill') {
+            if (!mentorId) { showToast('請先選擇一位可傳授絕學的同城名師！'); return; }
+            res = GameEngine.doLearnSkillFromMentor(state, cityId, stuId, mentorId);
+          } else {
+            res = GameEngine.doTrainOfficer(state, cityId, stuId, selStat, mentorId || null);
+          }
+          if (res.ok) SoundFX.recruit();
+          showToast(res.msg, 4500);
+          closeModal();
+          renderAll();
+        }
+      }
+    ], { wide: true });
+
+    const submitBtn = document.querySelector('#modal-footer .btn-primary');
+    function renderDynamic() {
+      selStuId = document.getElementById('tr-student').value;
+      const stu = state.officers[selStuId];
+      const area = document.getElementById('tr-dynamic-area');
+      if (!stu || !area) return;
+
+      document.getElementById('tr-tab-stat').classList.toggle('mp-btn-accent', mode === 'stat');
+      document.getElementById('tr-tab-skill').classList.toggle('mp-btn-accent', mode === 'skill');
+
+      if (mode === 'stat') {
+        const mentors = GameEngine.getTrainingMentors(state, cityId, stu.id, selStat);
+        area.innerHTML = `
+          <div class="form-group">
+            <label>二、選擇要永久提升的能力（上限 100）：</label>
+            <div class="train-stat-btns">
+              ${Object.entries(GameEngine.STAT_LABELS).map(([k, lbl]) => `
+                <button type="button" class="train-stat-btn ${selStat === k ? 'active' : ''}" data-tr-stat="${k}">
+                  <span>${lbl}</span>
+                  <strong>${stu[k]}</strong>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="form-group">
+            <label>三、選擇修練方式（同城若有高手可拜師，成長翻倍！）：</label>
+            <select id="tr-mentor" class="form-select">
+              <option value="">🧘 自己閉關苦練（200 金・永久 +1～3）</option>
+              ${mentors.map(m => `<option value="${m.id}">🎓 拜師【${m.name}】（${GameEngine.STAT_LABELS[selStat]} ${m[selStat]}・260 金・永久 +3～6）</option>`).join('')}
+            </select>
+          </div>
+        `;
+        area.querySelectorAll('[data-tr-stat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            SoundFX.click();
+            selStat = btn.dataset.trStat;
+            renderDynamic();
+          });
+        });
+        const updateBtnText = () => {
+          const hasM = !!document.getElementById('tr-mentor')?.value;
+          if (submitBtn) submitBtn.textContent = hasM ? '🎓 拜師修練（260 金）' : '🔥 閉關修練（200 金）';
+        };
+        document.getElementById('tr-mentor').addEventListener('change', updateBtnText);
+        updateBtnText();
+      } else {
+        const mentors = GameEngine.getTrainingMentors(state, cityId, stu.id, null);
+        area.innerHTML = `
+          <div class="form-group">
+            <label>二、選擇傳授專屬絕學的同城名師（需有任一能力 ≧ 85 且本回合待命）：</label>
+            ${mentors.length === 0
+              ? `<div class="info-notice">目前本城沒有其他待命的頂尖名師（能力 ≧ 85）可傳授不同特技。可以把諸葛亮、呂布、孫立人等名師調來同城再拜師！</div>`
+              : `<select id="tr-mentor" class="form-select">
+                  ${mentors.map(m => `<option value="${m.id}">🎓 拜師【${m.name}】學習特技【${GameData.SKILLS[m.skill].name}】— ${GameData.SKILLS[m.skill].desc}</option>`).join('')}
+                </select>`
+            }
+          </div>
+        `;
+        if (submitBtn) submitBtn.textContent = '✨ 拜師傳授絕學（450 金）';
+      }
+    }
+
+    document.getElementById('tr-tab-stat').addEventListener('click', () => { SoundFX.click(); mode = 'stat'; renderDynamic(); });
+    document.getElementById('tr-tab-skill').addEventListener('click', () => { SoundFX.click(); mode = 'skill'; renderDynamic(); });
+    document.getElementById('tr-student').addEventListener('change', renderDynamic);
+    renderDynamic();
+  }
+
+  // ==================== 🏮 雲遊黑市商人視窗 ====================
+  function openMerchantModal() {
+    const pf = state.playerFaction;
+    const m = state.merchant;
+    const myCities = GameEngine.getFactionCities(state, pf);
+    const myOffs = GameEngine.getFactionOfficers(state, pf).sort((a, b) => (b.lea + b.war + b.int) - (a.lea + a.war + a.int));
+
+    if (!m || !m.items || !m.items.some(it => !it.sold)) {
+      const cap = state.cities[selectedCityId]?.owner === pf ? state.cities[selectedCityId] : GameEngine.getCapital(state, pf);
+      const lastSummon = state.lastMerchantSummonTurn || -99;
+      const cd = Math.max(0, 4 - ((state.turn || 1) - lastSummon));
+      openModal('🏮 雲遊黑市商人', `
+        <div class="info-notice" style="text-align:center;padding:20px 14px;">
+          <div style="font-size:40px;margin-bottom:8px;">🏮</div>
+          <strong style="font-size:18px;">黑市商人目前正在雲遊四海</strong>
+          <p style="margin-top:8px;color:#5a4632;">每隔幾個月商隊會自動來到你的城池擺攤（上方「🏮 黑市」會亮起紅燈通知），你也可以花 <strong>180 金</strong> 派探馬立刻請他來【${cap ? cap.name : '主城'}】開張！</p>
+        </div>
+      `, [
+        { text: '關閉', cls: 'btn-outline', onClick: closeModal },
+        {
+          text: cd > 0 ? `邀約冷卻中（剩 ${cd} 月）` : `🐎 派人立刻邀約黑市商隊（180 金）`,
+          cls: 'btn-primary',
+          onClick: () => {
+            const res = GameEngine.summonMerchant(state, cap?.id);
+            if (res.ok) {
+              SoundFX.recruit();
+              showToast(res.msg, 4200);
+              renderAll();
+              openMerchantModal();
+            } else {
+              showToast(res.msg);
+            }
+          }
+        }
+      ]);
+      return;
+    }
+
+    const stayLeft = Math.max(1, (m.expiresTurn || state.turn) - state.turn + 1);
+    const defaultPayCity = (state.cities[m.cityId] && state.cities[m.cityId].owner === pf) ? m.cityId : (myCities[0]?.id || '');
+
+    const html = `
+      <div class="info-notice" style="margin-bottom:10px;background:#fff5df;border-color:#c68627;">
+        🏮 <strong>神秘西域商隊現正駐留【${state.cities[m.cityId]?.name || '我城'}】！</strong>（再停留 <strong>${stayLeft} 回合</strong> 後離去）<br/>
+        每件珍稀貨品限量 1 份，買完就沒囉！
+      </div>
+      <div class="stat-slider-grid" style="margin-bottom:10px;">
+        <div class="form-group" style="margin:0;">
+          <label>付款／收貨城池：</label>
+          <select id="mer-pay-city" class="form-select">
+            ${myCities.map(c => `<option value="${c.id}" ${c.id === defaultPayCity ? 'selected' : ''}>${c.name}（💰 ${c.gold.toLocaleString()} 金・🛡️ ${c.troops.toLocaleString()} 兵）</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label>若買「古傳秘典」要給哪位武將研讀：</label>
+          <select id="mer-scroll-off" class="form-select">
+            ${myOffs.map(o => `<option value="${o.id}">${o.name}（統${o.lea} 武${o.war} 智${o.int} 政${o.pol} 魅${o.cha}）</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="merchant-grid">
+        ${m.items.map(it => `
+          <div class="merchant-item-card ${it.sold ? 'sold' : ''}">
+            <div class="merchant-item-icon">${it.icon}</div>
+            <div class="merchant-item-body">
+              <div class="merchant-item-title">${it.name}</div>
+              <div class="merchant-item-desc">${it.desc}</div>
+            </div>
+            <button type="button" class="${it.sold ? 'btn-outline' : 'btn-primary'} merchant-buy-btn" data-mer-buy="${it.id}" ${it.sold ? 'disabled' : ''}>
+              ${it.sold ? '✓ 已售罄' : `💰 ${it.price} 金搶購`}
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+    openModal('🏮 雲遊黑市商人・限量珍寶攤', html, [
+      { text: '去寶庫裝備', cls: 'btn-outline', onClick: () => openTreasuryModal() },
+      { text: '離開黑市', cls: 'btn-secondary', onClick: closeModal }
+    ], { wide: true });
+
+    document.querySelectorAll('[data-mer-buy]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const payCityId = document.getElementById('mer-pay-city')?.value;
+        const scrollOffId = document.getElementById('mer-scroll-off')?.value;
+        const res = GameEngine.buyMerchantItem(state, btn.dataset.merBuy, payCityId, scrollOffId);
+        if (res.ok) SoundFX.recruit();
+        else SoundFX.click();
+        showToast(res.msg, 4500);
+        renderAll();
+        openMerchantModal();
+      });
+    });
   }
 
   // ==================== 歷史事件、外交、名將錄、戰報、存讀檔、導覽 ====================
@@ -2694,8 +3399,9 @@
       document.getElementById('ency-grid').innerHTML = filtered.map(o => {
         const sk = GameData.SKILLS[o.skill];
         const eff = GameEngine.getEffectiveStats(state, o);
-        const facName = o.factionId ? state.factions[o.factionId]?.name : '在野';
-        const cityName = o.cityId ? state.cities[o.cityId]?.name : '未知';
+        const isPris = o.factionId === '__prison__';
+        const facName = isPris ? '⛓️ 大牢收押' : (o.factionId ? (state.factions[o.factionId]?.name || '在野') : '在野');
+        const cityName = isPris ? '大牢' : (o.cityId ? state.cities[o.cityId]?.name : '未知');
         const eraBadge = o.eraTag ? `<span class="era-tag era-${o.eraTag}">${o.eraTag}</span>` : '';
         const tRow = eff.items.length > 0
           ? `<div class="treasure-row">${eff.items.map(it => `<span class="treasure-pill">${it.icon}${it.name}</span>`).join('')}</div>`
@@ -3761,6 +4467,10 @@
       SoundFX.click();
       openGrainTradeModal(state.cities[selectedCityId]);
     });
+    document.getElementById('btn-advisor').addEventListener('click', () => { SoundFX.click(); openAdvisorModal(); });
+    document.getElementById('btn-prison').addEventListener('click', () => { SoundFX.click(); openPrisonModal(); });
+    document.getElementById('btn-merchant').addEventListener('click', () => { SoundFX.click(); openMerchantModal(); });
+    document.getElementById('btn-tournament').addEventListener('click', () => { SoundFX.click(); openTournamentModal(); });
     document.getElementById('btn-quests').addEventListener('click', () => { SoundFX.click(); openQuestsModal(); });
     document.getElementById('btn-emperor').addEventListener('click', () => { SoundFX.click(); openEmperorModal(); });
 
