@@ -127,7 +127,33 @@ window.GameData = (function () {
     ['mateng',   '馬騰', 84, 84, 62, 64, 84, 'cavalry',  'jixing',    '西涼雄豪，漢室伏波將軍之後。'],
     ['hansui',   '韓遂', 81, 74, 82, 72, 74, 'cavalry',  'guimou',    '西涼老辣軍閥，深諳縱橫之術。'],
     ['madai',    '馬岱', 80, 85, 66, 58, 74, 'cavalry',  'jixing',    '馬超從弟，穩健精銳的西涼騎將。'],
-    ['huatuo',   '華佗', 52, 34, 88, 84, 94, 'infantry', 'yisheng',   '懸壺濟世的神醫，能大幅減少將士折損。']
+    ['huatuo',   '華佗', 52, 34, 88, 84, 94, 'infantry', 'yisheng',   '懸壺濟世的神醫，能大幅減少將士折損。'],
+
+    // 新增 24 位超高人氣三國名將（總計 90 位！）
+    ['caopi',    '曹丕', 84, 72, 85, 90, 88, 'cavalry',  'renzheng',  '魏文帝，文采飛揚、繼承曹操大業。'],
+    ['caozhi',   '曹植', 54, 42, 84, 78, 92, 'archer',   'meiren',    '七步成詩的建安才子，天下文才獨占八斗。'],
+    ['dengai',   '鄧艾', 94, 87, 90, 82, 74, 'cavalry',  'jixing',    '偷渡陰平奇襲成都的滅蜀奇將。'],
+    ['zhonghui', '鍾會', 86, 58, 92, 84, 72, 'archer',   'guimou',    '年少成名的曹魏智將，才華橫溢。'],
+    ['zhenji',   '甄姬', 56, 32, 82, 84, 97, 'archer',   'meiren',    '洛神賦原型，傾國傾城的河北第一美人。'],
+    ['yuejin',   '樂進', 84, 86, 58, 52, 68, 'infantry', 'bawang',    '每戰必先登城牆的五子良將先鋒。'],
+    ['lidian',   '李典', 82, 78, 79, 72, 76, 'infantry', 'dongcha',   '深明大義、沉著冷靜的曹魏儒將。'],
+    ['guanxing', '關興', 83, 88, 70, 62, 80, 'cavalry',  'shenjiang', '關羽之子，繼承青龍刀威名的小武聖。'],
+    ['zhangbao', '張苞', 81, 90, 52, 44, 72, 'cavalry',  'wushuang',  '張飛之子，丈八蛇矛勇猛不遜其父。'],
+    ['guanyinping','關銀屏', 78, 86, 68, 60, 88, 'cavalry','wushuang','關羽之女，天生神力、巾幗英姿。'],
+    ['maliang',  '馬良', 66, 36, 90, 91, 88, 'archer',   'renzheng',  '馬氏五常白眉最良，治政外交皆精。'],
+    ['jiangwan', '蔣琬', 76, 44, 86, 94, 86, 'infantry', 'renzheng',  '諸葛亮託付國政的社稷重臣。'],
+    ['bulianshi','步練師', 52, 28, 78, 84, 96, 'archer', 'meiren',    '孫權摯愛的賢淑皇后，溫潤大度。'],
+    ['xusheng',  '徐盛', 88, 84, 80, 66, 76, 'archer',   'tiebi',     '築疑城嚇退曹丕大軍的江東名將。'],
+    ['dingfeng', '丁奉', 85, 86, 74, 60, 74, 'infantry', 'jixing',    '雪中奮短兵大破魏軍的東吳悍將。'],
+    ['handang',  '韓當', 82, 84, 62, 56, 74, 'archer',   'baima',     '追隨孫氏三代的宿將，擅長弓馬水戰。'],
+    ['gongsunzan','公孫瓚', 85, 86, 64, 58, 78, 'cavalry','baima',    '統率白馬義從的北方悍將，威震胡虜。'],
+    ['zhangjiao','張角', 84, 48, 92, 76, 94, 'archer',   'huoshen',   '太平道大賢良師，呼風喚雨、號令蒼生。'],
+    ['dongzhuo', '董卓', 82, 86, 64, 42, 48, 'cavalry',  'bawang',    '雄踞西涼的亂世梟雄，力大悍勇。'],
+    ['huaxiong', '華雄', 80, 91, 46, 34, 54, 'cavalry',  'huchi',     '汜水關連斬諸侯大將的西涼猛虎。'],
+    ['yuanshu',  '袁術', 70, 56, 66, 62, 70, 'infantry', 'bawang',    '坐擁淮南富庶之地的仲家帝王。'],
+    ['menghuo',  '孟獲', 82, 89, 44, 38, 82, 'infantry', 'huchi',     '七擒七縱的南蠻之王，豪爽英勇。'],
+    ['zhurong',  '祝融', 80, 88, 60, 48, 84, 'cavalry',  'huoshen',   '火神後裔南蠻女王，飛刀百發百中。'],
+    ['zuoci',    '左慈', 68, 42, 98, 74, 86, 'archer',   'shensuan',  '深不可測的亂世奇人，精通遁甲仙術。']
   ];
 
   const OFFICERS = OFFICERS_RAW.map(r => ({
@@ -145,11 +171,66 @@ window.GameData = (function () {
     yuanshao: { id: 'yuanshao', name: '袁紹', leaderId: 'yuanshao', color: '#c48f1f', desc: '雄據河北廣土眾民，顏良文醜田豐在列，開局實力最雄厚。', star: '★☆☆（新手首選）' },
     liubiao:  { id: 'liubiao',  name: '劉表', leaderId: 'liubiao',  color: '#2e838c', desc: '坐擁荊州豐饒大城，進可北伐中原、西取巴蜀，深具潛力。', star: '★★☆（居中策應）' },
     liuzhang: { id: 'liuzhang', name: '劉璋', leaderId: 'liuzhang', color: '#6b7d31', desc: '身處天府之國西蜀，地形易守難攻，適合慢慢種田養兵出關。', star: '★★☆（種田安穩）' },
-    mateng:   { id: 'mateng',   name: '馬騰', leaderId: 'mateng',   color: '#8c532c', desc: '統領西涼精銳鐵騎，攜子馬超殺入長安，一路橫掃中原！', star: '★★★（西涼鐵騎）' }
+    mateng:   { id: 'mateng',   name: '馬騰', leaderId: 'mateng',   color: '#8c532c', desc: '統領西涼精銳鐵騎，攜子馬超殺入長安，一路橫掃中原！', star: '★★★（西涼鐵騎）' },
+    dongzhuo: { id: 'dongzhuo', name: '董卓', leaderId: 'dongzhuo', color: '#5c2635', desc: '挾天子以令諸侯，手握呂布、華雄、賈詡雄踞洛陽長安，霸氣逼人！', star: '★★☆（虎牢稱霸）' },
+    caopi:    { id: 'caopi',    name: '曹丕', leaderId: 'caopi',    color: '#2c5ca8', desc: '繼承曹操基業建立曹魏帝國，坐擁司馬懿、張遼、鄧艾等半壁江山！', star: '★☆☆（北方巨無霸）' }
   };
 
-  // 兩大經典劇本
+  // 四大經典劇本（190 反董卓、194 群雄割據、208 赤壁前夜、220 三國鼎立）
   const SCENARIOS = [
+    {
+      id: 'dongzhuo_190',
+      name: '190年・反董卓聯盟',
+      year: 190,
+      month: 2,
+      desc: '董卓亂政、呂布華雄把守虎牢關！曹操、袁紹、劉備、孫策組建討董聯軍圍攻洛陽，你可以扮演聯軍討伐國賊，或化身董卓反殺天下諸侯！',
+      factions: ['caocao', 'liubei', 'sunce', 'yuanshao', 'dongzhuo', 'liubiao', 'liuzhang'],
+      cityOwners: {
+        beiping: 'yuanshao', ye: 'yuanshao',
+        wuwei: 'dongzhuo', tianshui: 'dongzhuo', changan: 'dongzhuo', luoyang: 'dongzhuo', wancheng: 'dongzhuo',
+        xuchang: 'caocao', shouchun: 'caocao',
+        xiapi: 'liubei', xuzhou: 'liubei',
+        jianye: 'sunce', wujun: 'sunce', chaisang: 'sunce',
+        xiangyang: 'liubiao', jiangling: 'liubiao', changsha: 'liubiao',
+        hanzhong: 'liuzhang', chengdu: 'liuzhang', jiangzhou: 'liuzhang'
+      },
+      officersAssign: {
+        beiping: ['gongsunzan', 'zhaoyun', 'jushou'],
+        ye: ['yuanshao', 'yanliang', 'wenchou', 'tianfeng', 'zhanghe', 'zhenji'],
+        wuwei: ['mateng', 'hansui', 'machao', 'madai'],
+        tianshui: ['pangde'],
+        changan: ['dongzhuo', 'jiaxu', 'diaochan'],
+        luoyang: ['lubu', 'huaxiong', 'zhangliao', 'gaoshun'],
+        wancheng: ['chengong'],
+        xuchang: ['caocao', 'xiahoudun', 'xiahouyuan', 'xunyu', 'guojia', 'caoren', 'dianwei', 'yuejin', 'lidian'],
+        shouchun: ['xuchu', 'xuhuang', 'yuanshu'],
+        xiapi: ['guanping', 'guanyinping'],
+        xuzhou: ['liubei', 'guanyu', 'zhangfei'],
+        jianye: ['sunce', 'zhouyu', 'zhangzhao', 'chengpu', 'handang', 'daqiao'],
+        wujun: ['sunquan', 'huanggai', 'xiaoqiao', 'sunshangxiang', 'bulianshi'],
+        chaisang: ['taishici', 'lusu', 'zhoutai', 'xusheng'],
+        xiangyang: ['liubiao', 'wenpin', 'caimao', 'maliang'],
+        jiangling: ['huangzu', 'ganning'],
+        changsha: ['huangzhong'],
+        hanzhong: ['zhangren'],
+        chengdu: ['liuzhang', 'fazheng', 'menghuo', 'zhurong'],
+        jiangzhou: ['yanyan']
+      },
+      freeOfficers: {
+        xiangyang: ['zhugeliang', 'xushu', 'pangtong', 'huangyueying', 'jiangwan'],
+        xuchang: ['simayi', 'huatuo', 'chengyu', 'yujin', 'caopi', 'caozhi', 'dengai', 'zhonghui'],
+        wujun: ['luxun', 'lumeng', 'lingtong', 'dingfeng'],
+        tianshui: ['jiangwei'],
+        jiangling: ['weiyan', 'guanxing', 'zhangbao'],
+        beiping: ['zhangjiao'],
+        luoyang: ['zuoci']
+      },
+      alliances: [
+        ['caocao', 'yuanshao', 8],
+        ['caocao', 'liubei', 8],
+        ['liubei', 'sunce', 6]
+      ]
+    },
     {
       id: 'warlords_194',
       name: '194年・群雄割據',
@@ -168,35 +249,36 @@ window.GameData = (function () {
         hanzhong: 'liuzhang', chengdu: 'liuzhang', jiangzhou: 'liuzhang'
       },
       officersAssign: {
-        beiping: ['wenchou', 'jushou'],
-        ye: ['yuanshao', 'yanliang', 'tianfeng', 'zhanghe'],
-        wuwei: ['mateng', 'hansui'],
-        tianshui: ['machao', 'madai'],
+        beiping: ['wenchou', 'jushou', 'gongsunzan'],
+        ye: ['yuanshao', 'yanliang', 'tianfeng', 'zhanghe', 'zhenji'],
+        wuwei: ['mateng', 'hansui', 'dongzhuo'],
+        tianshui: ['machao', 'madai', 'huaxiong'],
         changan: ['pangde'],
-        luoyang: ['xiahoudun', 'dianwei', 'caoren', 'xuhuang'],
-        xuchang: ['caocao', 'guojia', 'xunyu', 'xuchu', 'xiahouyuan', 'chengyu'],
+        luoyang: ['xiahoudun', 'dianwei', 'caoren', 'xuhuang', 'yuejin'],
+        xuchang: ['caocao', 'guojia', 'xunyu', 'xuchu', 'xiahouyuan', 'chengyu', 'caopi', 'lidian'],
         wancheng: ['yujin', 'jiaxu'],
         xiapi: ['lubu', 'diaochan', 'zhangliao', 'gaoshun'],
-        shouchun: ['chengong'],
-        xuzhou: ['liubei', 'guanyu', 'zhangfei', 'guanping'],
-        jianye: ['sunce', 'zhouyu', 'zhangzhao', 'daqiao'],
-        wujun: ['sunquan', 'chengpu', 'xiaoqiao', 'sunshangxiang'],
-        chaisang: ['huanggai', 'taishici', 'lusu', 'zhoutai'],
-        xiangyang: ['liubiao', 'wenpin', 'caimao'],
+        shouchun: ['chengong', 'yuanshu'],
+        xuzhou: ['liubei', 'guanyu', 'zhangfei', 'guanping', 'guanyinping'],
+        jianye: ['sunce', 'zhouyu', 'zhangzhao', 'daqiao', 'handang'],
+        wujun: ['sunquan', 'chengpu', 'xiaoqiao', 'sunshangxiang', 'bulianshi'],
+        chaisang: ['huanggai', 'taishici', 'lusu', 'zhoutai', 'xusheng'],
+        xiangyang: ['liubiao', 'wenpin', 'caimao', 'maliang'],
         jiangling: ['huangzu', 'ganning'],
         changsha: ['huangzhong'],
         hanzhong: ['zhangren'],
-        chengdu: ['liuzhang', 'fazheng'],
+        chengdu: ['liuzhang', 'fazheng', 'menghuo', 'zhurong'],
         jiangzhou: ['yanyan']
       },
       // 在野名將所在城池（探索可尋獲）
       freeOfficers: {
-        xiangyang: ['zhugeliang', 'xushu', 'pangtong', 'huangyueying'],
-        beiping: ['zhaoyun'],
-        xuchang: ['simayi', 'huatuo'],
-        wujun: ['luxun', 'lumeng', 'lingtong'],
+        xiangyang: ['zhugeliang', 'xushu', 'pangtong', 'huangyueying', 'jiangwan'],
+        beiping: ['zhaoyun', 'zhangjiao'],
+        xuchang: ['simayi', 'huatuo', 'caozhi', 'dengai', 'zhonghui'],
+        wujun: ['luxun', 'lumeng', 'lingtong', 'dingfeng'],
         tianshui: ['jiangwei'],
-        jiangling: ['weiyan']
+        jiangling: ['weiyan', 'guanxing', 'zhangbao'],
+        luoyang: ['zuoci']
       },
       alliances: [
         ['liubei', 'sunce', 6]
@@ -219,37 +301,81 @@ window.GameData = (function () {
         wuwei: 'mateng', tianshui: 'mateng'
       },
       officersAssign: {
-        beiping: ['yujin'],
-        ye: ['zhanghe', 'tianfeng', 'jushou'],
-        changan: ['xiahouyuan', 'jiaxu'],
-        luoyang: ['xunyu', 'xuhuang'],
-        xuchang: ['caocao', 'simayi', 'xuchu', 'chengyu', 'guojia'],
-        xiapi: ['lubu', 'gaoshun'],
+        beiping: ['yujin', 'gongsunzan'],
+        ye: ['zhanghe', 'tianfeng', 'jushou', 'zhenji'],
+        changan: ['xiahouyuan', 'jiaxu', 'dengai'],
+        luoyang: ['xunyu', 'xuhuang', 'yuejin', 'zhonghui'],
+        xuchang: ['caocao', 'simayi', 'xuchu', 'chengyu', 'guojia', 'caopi', 'caozhi'],
+        xiapi: ['lubu', 'gaoshun', 'lidian'],
         xuzhou: ['xiahoudun', 'dianwei'],
         wancheng: ['caoren', 'wenpin'],
-        shouchun: ['zhangliao', 'chengong'],
+        shouchun: ['zhangliao', 'chengong', 'yuanshu'],
         xiangyang: ['caimao', 'huangzu'],
-        jianye: ['sunquan', 'zhangzhao', 'lusu', 'sunshangxiang', 'daqiao'],
-        wujun: ['luxun', 'lumeng', 'chengpu', 'lingtong'],
-        chaisang: ['zhouyu', 'huanggai', 'ganning', 'taishici', 'zhoutai', 'xiaoqiao'],
-        jiangling: ['liubei', 'zhugeliang', 'guanyu', 'zhangfei', 'zhaoyun', 'guanping', 'huangyueying'],
-        changsha: ['huangzhong', 'weiyan', 'pangtong'],
+        jianye: ['sunquan', 'zhangzhao', 'lusu', 'sunshangxiang', 'daqiao', 'bulianshi', 'handang'],
+        wujun: ['luxun', 'lumeng', 'chengpu', 'lingtong', 'dingfeng'],
+        chaisang: ['zhouyu', 'huanggai', 'ganning', 'taishici', 'zhoutai', 'xiaoqiao', 'xusheng'],
+        jiangling: ['liubei', 'zhugeliang', 'guanyu', 'zhangfei', 'zhaoyun', 'guanping', 'huangyueying', 'guanxing', 'zhangbao', 'guanyinping'],
+        changsha: ['huangzhong', 'weiyan', 'pangtong', 'maliang', 'jiangwan'],
         hanzhong: ['zhangren'],
-        chengdu: ['liuzhang', 'fazheng'],
+        chengdu: ['liuzhang', 'fazheng', 'menghuo', 'zhurong'],
         jiangzhou: ['yanyan'],
-        wuwei: ['mateng', 'hansui'],
-        tianshui: ['machao', 'pangde', 'madai']
+        wuwei: ['mateng', 'hansui', 'dongzhuo'],
+        tianshui: ['machao', 'pangde', 'madai', 'huaxiong']
       },
       freeOfficers: {
-        xuchang: ['huatuo', 'xushu'],
+        xuchang: ['huatuo', 'xushu', 'zuoci'],
         tianshui: ['jiangwei'],
         xiapi: ['diaochan'],
-        ye: ['yanliang', 'wenchou'],
+        ye: ['yanliang', 'wenchou', 'zhangjiao'],
         jiangling: ['liubiao']
       },
       alliances: [
         ['liubei', 'sunquan', 10]
       ]
+    },
+    {
+      id: 'three_kingdoms_220',
+      name: '220年・三國鼎立',
+      year: 220,
+      month: 10,
+      desc: '魏蜀吳三強正式鼎立！曹丕稱帝坐擁北方十城，劉備據西蜀五城攜五虎將與臥龍北伐，孫權固守江東荊楚五城，終極三強霸權總決戰！',
+      factions: ['caopi', 'liubei', 'sunquan'],
+      cityOwners: {
+        beiping: 'caopi', ye: 'caopi', wuwei: 'caopi', tianshui: 'caopi',
+        changan: 'caopi', luoyang: 'caopi', xuchang: 'caopi', wancheng: 'caopi',
+        xiapi: 'caopi', xuzhou: 'caopi', shouchun: 'caopi',
+        hanzhong: 'liubei', chengdu: 'liubei', jiangzhou: 'liubei', changsha: 'liubei',
+        jianye: 'sunquan', wujun: 'sunquan', chaisang: 'sunquan', xiangyang: 'sunquan', jiangling: 'sunquan'
+      },
+      officersAssign: {
+        beiping: ['gongsunzan', 'yujin'],
+        ye: ['zhanghe', 'zhenji', 'tianfeng', 'jushou'],
+        wuwei: ['pangde', 'hansui'],
+        tianshui: ['xiahouyuan', 'dengai', 'jiangwei'],
+        changan: ['simayi', 'jiaxu', 'zhonghui'],
+        luoyang: ['caopi', 'caozhi', 'xunyu', 'xuhuang'],
+        xuchang: ['caocao', 'guojia', 'xuchu', 'chengyu', 'caoren'],
+        wancheng: ['xiahoudun', 'wenpin', 'lidian'],
+        xiapi: ['lubu', 'gaoshun'],
+        xuzhou: ['dianwei', 'yuejin'],
+        shouchun: ['zhangliao', 'chengong'],
+        hanzhong: ['weiyan', 'machao', 'madai', 'huangzhong', 'zhangren'],
+        chengdu: ['liubei', 'zhugeliang', 'zhaoyun', 'fazheng', 'jiangwan', 'maliang', 'huangyueying'],
+        jiangzhou: ['guanyu', 'zhangfei', 'guanping', 'guanxing', 'zhangbao', 'guanyinping', 'yanyan'],
+        changsha: ['pangtong', 'menghuo', 'zhurong'],
+        jianye: ['sunquan', 'sunce', 'zhangzhao', 'lusu', 'sunshangxiang', 'bulianshi', 'daqiao'],
+        wujun: ['luxun', 'dingfeng', 'handang', 'lingtong'],
+        chaisang: ['zhouyu', 'huanggai', 'xusheng', 'xiaoqiao'],
+        xiangyang: ['lumeng', 'taishici', 'chengpu'],
+        jiangling: ['ganning', 'zhoutai', 'caimao']
+      },
+      freeOfficers: {
+        xuchang: ['huatuo', 'xushu'],
+        luoyang: ['zuoci', 'diaochan'],
+        ye: ['zhangjiao', 'yanliang', 'wenchou'],
+        wuwei: ['dongzhuo', 'huaxiong']
+      },
+      alliances: []
     }
   ];
 
@@ -575,6 +701,63 @@ window.GameData = (function () {
     relic:  '珍寶'
   };
 
+  // 6 種城池特色建築設施（每座城可依規模興建 2～4 座！）
+  const BUILDINGS = {
+    barracks: { id: 'barracks', name: '大兵營', icon: '⚔️', cost: 450, desc: '本城徵兵人數 +40%，每次訓練士氣額外 +5' },
+    market:   { id: 'market',   name: '大市場', icon: '🏮', cost: 450, desc: '本城每月與每季稅收金錢大幅提升 +45%' },
+    granary:  { id: 'granary',  name: '大糧倉', icon: '🌾', cost: 450, desc: '本城每月與夏秋豐收糧草產量提升 +45%' },
+    tower:    { id: 'tower',    name: '守城箭樓', icon: '🏹', cost: 500, desc: '守城戰每回合自動萬箭齊發，免費射殺攻城敵軍！' },
+    forge:    { id: 'forge',    name: '神兵鍛造坊', icon: '🔨', cost: 650, desc: '每逢四月與十月有高機率打造出名器寶物入庫！' },
+    academy:  { id: 'academy',  name: '求賢館', icon: '🏛️', cost: 500, desc: '本城探索找到在野名將與失落神寶的機率 +35%！' }
+  };
+
+  // 4 大古代兵法陣型
+  const FORMATIONS = {
+    yulin:    { id: 'yulin',    name: '魚鱗陣', icon: '🐟', atkMul: 1.18, defMul: 0.92, chargeMul: 1.0,  rangedMul: 1.0,  desc: '攻勢銳利：全軍傷害 +18%，微降防禦' },
+    fangyuan: { id: 'fangyuan', name: '方圓陣', icon: '🛡️', atkMul: 0.94, defMul: 1.24, chargeMul: 1.0,  rangedMul: 1.0,  desc: '鐵壁固守：承受傷害大幅減少 22%' },
+    fengshi:  { id: 'fengshi',  name: '鋒矢陣', icon: '⚡', atkMul: 1.05, defMul: 0.95, chargeMul: 1.30, rangedMul: 0.92, desc: '尖刀突穿：突擊衝鋒傷害 +30% 且破城防加倍' },
+    heyi:     { id: 'heyi',     name: '鶴翼陣', icon: '🦅', atkMul: 1.02, defMul: 1.0,  chargeMul: 0.95, rangedMul: 1.26, desc: '兩翼包抄：弓箭齊射與火攻威力 +26%' }
+  };
+
+  // 5 階官職冊封系統
+  const RANKS = [
+    { id: 'none',      name: '校尉',     meritReq: 0,   cost: 0,   powerMul: 1.00, intMul: 1.00, unique: false, desc: '基礎軍職，無額外加成' },
+    { id: 'zhenjun',   name: '鎮軍將軍', meritReq: 25,  cost: 200, powerMul: 1.08, intMul: 1.05, unique: false, desc: '帶兵攻防 +8%、計策 +5%、忠誠 +5' },
+    { id: 'cheqi',     name: '車騎將軍', meritReq: 60,  cost: 350, powerMul: 1.15, intMul: 1.10, unique: false, desc: '帶兵攻防 +15%、計策 +10%、忠誠 +8' },
+    { id: 'dudu',      name: '大都督',   meritReq: 100, cost: 500, powerMul: 1.20, intMul: 1.22, unique: false, desc: '帶兵攻防 +20%、火攻計策 +22%、忠誠 +10' },
+    { id: 'dajiangjun',name: '大將軍',   meritReq: 140, cost: 700, powerMul: 1.28, intMul: 1.20, unique: true,  desc: '全軍唯一最高武職！攻防 +28%、忠誠直衝 100！' }
+  ];
+
+  // 名將專屬無雙大絕招名稱與效果台詞
+  const ULTIMATES = {
+    guanyu:      { name: '青龍偃月斬',     quote: '「看爾乃插標賣首爾！」青龍刀芒劈開千軍！', dmgMul: 2.35, moraleDrop: 24, defBreak: 22 },
+    zhangfei:    { name: '長坂坡驚雷喝',   quote: '「燕人張翼德在此！」怒喝震懾敵軍肝膽俱裂！', dmgMul: 2.15, moraleDrop: 34, defBreak: 16 },
+    zhugeliang:  { name: '借東風・八陣圖', quote: '「萬事俱備，只欠東風！」漫天火雨與奇陣吞沒敵營！', dmgMul: 2.40, moraleDrop: 28, defBreak: 32 },
+    zhaoyun:     { name: '七進七出龍膽槍', quote: '「常山趙子龍在此！」銀槍化龍貫穿敵軍本陣！', dmgMul: 2.30, moraleDrop: 22, defBreak: 18 },
+    lubu:        { name: '鬼神無雙亂舞',   quote: '「誰敢與我一戰！」方天畫戟橫掃千軍如卷席！', dmgMul: 2.60, moraleDrop: 32, defBreak: 24 },
+    zhouyu:      { name: '赤壁連天火海',   quote: '「火起江東，燒盡曹賊！」烈焰衝天蔽日！', dmgMul: 2.45, moraleDrop: 30, defBreak: 30 },
+    caocao:      { name: '魏武天下歸心',   quote: '「寧教我負天下人！」虎豹騎全軍突襲勢不可擋！', dmgMul: 2.25, moraleDrop: 26, defBreak: 22 },
+    sunce:       { name: '小霸王破陣怒濤', quote: '「江東健兒，隨我衝殺！」霸王之威撼動沙場！', dmgMul: 2.30, moraleDrop: 28, defBreak: 20 },
+    simayi:      { name: '冢虎天罰奇謀',   quote: '「善敗者終勝！」深謀陷阱令敵軍自相踐踏！', dmgMul: 2.25, moraleDrop: 30, defBreak: 26 },
+    machao:      { name: '西涼錦騎天降',   quote: '「西涼鐵騎，踏平敵陣！」神威天將軍橫衝直撞！', dmgMul: 2.35, moraleDrop: 24, defBreak: 20 },
+    zhangliao:   { name: '逍遙津突襲破敵', quote: '「張文遠在此！」八百精騎殺得敵軍魂飛魄散！', dmgMul: 2.30, moraleDrop: 30, defBreak: 18 },
+    diaochan:    { name: '閉月連環迷陣',   quote: '纖手輕揚，敵軍陣腳大亂、士氣崩盤！', dmgMul: 1.95, moraleDrop: 38, defBreak: 15 },
+    zhangjiao:   { name: '蒼天已死雷火咒', quote: '「黃天當立！」狂雷烈火從天而降！', dmgMul: 2.35, moraleDrop: 30, defBreak: 25 }
+  };
+
+  // 歷史初始羈絆（桃園結義、江東雙璧、夫妻聯姻）
+  const INITIAL_BONDS = [
+    { a: 'liubei', b: 'guanyu', type: 'sworn', label: '桃園結義' },
+    { a: 'liubei', b: 'zhangfei', type: 'sworn', label: '桃園結義' },
+    { a: 'guanyu', b: 'zhangfei', type: 'sworn', label: '桃園結義' },
+    { a: 'sunce', b: 'zhouyu', type: 'sworn', label: '總角之好' },
+    { a: 'zhouyu', b: 'xiaoqiao', type: 'marriage', label: '琴瑟和鳴' },
+    { a: 'sunce', b: 'daqiao', type: 'marriage', label: '江東佳偶' },
+    { a: 'lubu', b: 'diaochan', type: 'marriage', label: '英雄美人' },
+    { a: 'zhugeliang', b: 'huangyueying', type: 'marriage', label: '才子佳人' },
+    { a: 'menghuo', b: 'zhurong', type: 'marriage', label: '南蠻王偶' }
+  ];
+
   return {
     SKILLS,
     TROOP_TYPES,
@@ -585,6 +768,11 @@ window.GameData = (function () {
     HISTORICAL_EVENTS,
     CUSTOM_COLORS,
     TREASURES,
-    TREASURE_CATS
+    TREASURE_CATS,
+    BUILDINGS,
+    FORMATIONS,
+    RANKS,
+    ULTIMATES,
+    INITIAL_BONDS
   };
 })();
