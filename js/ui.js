@@ -885,8 +885,25 @@
     if (empBtn) {
       const emp = GameEngine.canProclaimEmperor(state);
       empBtn.classList.toggle('emperor-ready', emp.eligible);
-      empBtn.textContent = emp.already ? `👑 ${state.imperial.dynastyName}` : emp.eligible ? '👑 立即稱帝！' : '👑 稱帝';
+      const empLabel = emp.already ? state.imperial.dynastyName : emp.eligible ? '立即稱帝！' : '稱帝';
+      empBtn.innerHTML = `<span class="more-icon">👑</span><span>${empLabel}</span>`;
     }
+
+    // ☰ 更多：收在選單裡的功能有新動態時亮起提示
+    const moreBadge = document.getElementById('more-badge');
+    const moreBtn = document.getElementById('btn-more-menu');
+    const empReady = !!(empBtn && empBtn.classList.contains('emperor-ready'));
+    const moreAlert = advReport.prisoners.length > 0 || advReport.merchantActive || empReady;
+    if (moreBadge) moreBadge.classList.toggle('hidden', !moreAlert);
+    if (moreBtn) moreBtn.classList.toggle('more-alert', advReport.merchantActive || empReady);
+  }
+
+  function openMoreMenu() {
+    document.getElementById('more-menu-panel').classList.remove('hidden');
+  }
+
+  function closeMoreMenu() {
+    document.getElementById('more-menu-panel').classList.add('hidden');
   }
 
   function renderSidePanel() {
@@ -2662,28 +2679,82 @@
     const extraNotice = alertBits.length > 0 ? ' ｜ ' + alertBits.join(' ') : '';
     showToast(`${state.year}年${state.month}月到來！${seasonNote}金 +${res.playerGoldInc}、糧 ${incSign}${extraNotice}`, alertBits.length > 0 ? 6000 : 3800);
 
-    if (state.status === 'victory' || state.status === 'defeat') {
-      openEndingModal();
-      return;
-    }
+    const proceed = () => {
+      if (state.status === 'victory' || state.status === 'defeat') {
+        openEndingModal();
+        return;
+      }
 
-    if (res.pendingDefense) {
-      const def = res.pendingDefense;
-      const fromC = state.cities[def.fromCityId];
-      const toC = state.cities[def.toCityId];
-      const atkName = state.factions[fromC.owner].name;
-      SoundFX.drum();
-      showToast(`🚨 急報！${atkName} 派兵 ${def.attackerTroops.toLocaleString()} 進犯我方【${toC.name}】！`, 3500);
-      MapView.animateMarch(fromC, toC, state.factions[fromC.owner].color, `${atkName}來襲`, () => {
-        const battle = GameEngine.createBattle(state, def);
-        openBattleScreen(battle);
-      });
-      return;
-    }
+      if (res.pendingDefense) {
+        const def = res.pendingDefense;
+        const fromC = state.cities[def.fromCityId];
+        const toC = state.cities[def.toCityId];
+        const atkName = state.factions[fromC.owner].name;
+        SoundFX.drum();
+        const rfTroops = (def.reinforcements || []).reduce((sum, rf) => sum + (rf.troops || 0), 0);
+        const jointNote = rfTroops > 0 ? `（${def.reinforcements.length + 1} 城聯合出兵）` : '';
+        showToast(`🚨 急報！${atkName} 派兵 ${(def.attackerTroops + rfTroops).toLocaleString()}${jointNote} 進犯我方【${toC.name}】！`, 3500);
+        MapView.animateMarch(fromC, toC, state.factions[fromC.owner].color, `${atkName}來襲`, () => {
+          const battle = GameEngine.createBattle(state, def);
+          openBattleScreen(battle);
+        });
+        return;
+      }
 
-    if (res.triggeredEvent) {
-      openHistoricalEventModal(res.triggeredEvent);
+      if (res.allianceOffer) {
+        openAllianceOfferModal(res.allianceOffer, () => {
+          if (res.triggeredEvent) openHistoricalEventModal(res.triggeredEvent);
+        });
+        return;
+      }
+
+      if (res.triggeredEvent) {
+        openHistoricalEventModal(res.triggeredEvent);
+      }
+    };
+
+    if (res.aiReports && res.aiReports.length > 0) {
+      openAiReportModal(res.aiReports, proceed);
+    } else {
+      proceed();
     }
+  }
+
+  // ==================== 📜 戰情急報（電腦對我方的計謀、挖角、外交動向） ====================
+  function openAiReportModal(reports, onDone) {
+    const hasBad = reports.some(r => r.type === 'bad');
+    if (hasBad) SoundFX.drum();
+    const html = `
+      <div class="ai-report-intro">本月各方勢力對我方的動向：</div>
+      <ul class="ai-report-list">
+        ${reports.map(r => `<li class="ai-report-item ${r.type === 'bad' ? 'is-bad' : 'is-good'}"><span class="ai-report-icon">${r.icon}</span><span>${r.text}</span></li>`).join('')}
+      </ul>
+    `;
+    openModal('📜 戰情急報', html, [
+      { text: '知道了', cls: 'btn-primary', onClick: () => { closeModal(); if (onDone) onDone(); } }
+    ], { lockClose: true });
+  }
+
+  function openAllianceOfferModal(offer, onDone) {
+    const html = `
+      <div class="ai-report-intro">🤝 <strong>${offer.factionName}</strong> 派遣使者前來，帶著厚禮希望與我方締結 <strong>6 個月同盟</strong>。</div>
+      <p style="margin-top:8px;">結盟期間雙方互不侵犯，邊境可以暫時安穩；但同盟期間我方也不能攻打對方。</p>
+    `;
+    openModal('🤝 遣使求盟', html, [
+      { text: '婉拒', cls: 'btn-secondary', onClick: () => { closeModal(); showToast(`已婉拒 ${offer.factionName} 的結盟提議。`); if (onDone) onDone(); } },
+      {
+        text: '接受結盟',
+        cls: 'btn-primary',
+        onClick: () => {
+          const r = GameEngine.acceptAllianceOffer(state, offer.factionId);
+          closeModal();
+          if (r.ok) SoundFX.recruit();
+          showToast(r.msg, 4200);
+          renderAll();
+          if (onDone) onDone();
+        }
+      }
+    ], { lockClose: true });
   }
 
   // ==================== 🔔 在野名將通知＋軍師情報雷達 ====================
@@ -3296,7 +3367,11 @@
       return;
     }
 
+    const coalitionNote = (state.coalition && state.coalition.active)
+      ? `<div class="ai-report-item is-bad" style="margin-bottom:10px;"><span class="ai-report-icon">⚔️</span><span>天下諸侯已結成「抗衡聯盟」共同對付我方，彼此暫停征戰。我方城池減少到 ${Math.ceil(Object.keys(state.cities).length / 2) - 3} 座以下時聯盟才會瓦解。</span></div>`
+      : '';
     const html = `
+      ${coalitionNote}
       <p style="margin-bottom:10px;color:#5a4632;">
         與他國<strong>結盟（400 金）</strong>可在 6 回合內互不侵犯；當對方僅剩 1～2 城且我軍兵力遙遙領先時，可嘗試<strong>勸降（300 金）</strong>直接接收全境！
       </p>
@@ -3667,6 +3742,21 @@
     const autoMeta = GameEngine.getAutoSaveMeta();
     let html = '';
 
+    html += `
+      <div class="save-slot-card save-backup-card">
+        <div>
+          <strong>📤 備份存檔／換手機接著玩</strong>
+          <div class="save-slot-meta">「匯出存檔」會把目前進度存成一個小檔案，可以傳到 LINE 或寄到信箱保存。在別支手機按「匯入存檔」選這個檔案，就能接著玩。</div>
+        </div>
+        <div class="save-slot-actions">
+          ${!isFromTitle ? `<button class="btn-primary btn-mini" id="btn-export-save">📤 匯出存檔</button>` : ''}
+          <button class="btn-secondary btn-mini" id="btn-import-save">📥 匯入存檔</button>
+          <input type="file" id="input-import-save" class="hidden">
+        </div>
+      </div>
+    `;
+
+
     if (autoMeta) {
       html += `
         <div class="save-slot-card" style="background:#f7ebd0;border-color:#c6963c;">
@@ -3704,6 +3794,44 @@
     }
 
     openModal(isFromTitle ? '讀取存檔' : '存檔與讀取進度', html);
+
+    const exportBtn = document.getElementById('btn-export-save');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        SoundFX.click();
+        exportSaveFile();
+      });
+    }
+    const importBtn = document.getElementById('btn-import-save');
+    const importInput = document.getElementById('input-import-save');
+    if (importBtn && importInput) {
+      importBtn.addEventListener('click', () => {
+        SoundFX.click();
+        importInput.value = '';
+        importInput.click();
+      });
+      importInput.addEventListener('change', () => {
+        const file = importInput.files && importInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = GameEngine.importSaveText(reader.result);
+          if (!res.ok) {
+            SoundFX.click();
+            showToast(`⚠️ ${res.msg}`, 4500);
+            return;
+          }
+          SoundFX.recruit();
+          closeModal();
+          startGame(res.state, false);
+          GameEngine.autoSave(state);
+          const m = res.meta;
+          showToast(m ? `📥 匯入成功！${m.factionName}・${m.year}年${m.month}月，接著玩吧！` : '📥 匯入存檔成功，接著玩吧！', 4500);
+        };
+        reader.onerror = () => showToast('⚠️ 檔案讀取失敗，請再試一次。', 4000);
+        reader.readAsText(file);
+      });
+    }
 
     const autoBtn = document.getElementById('btn-load-auto-slot');
     if (autoBtn) {
@@ -3751,6 +3879,34 @@
     });
   }
 
+  // 匯出存檔：手機上優先用「分享」直接傳到 LINE／信箱，不支援時改為下載檔案
+  function exportSaveFile() {
+    if (!state) return;
+    const text = GameEngine.exportSaveText(state);
+    const fileName = GameEngine.getExportFileName(state);
+    const blob = new Blob([text], { type: 'application/json' });
+    const download = () => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      showToast(`📤 已匯出存檔「${fileName}」，可在手機的「下載」或「檔案」裡找到。`, 6000);
+    };
+    try {
+      const file = new File([blob], fileName, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: '三國志存檔' })
+          .then(() => showToast('📤 存檔已分享出去，記得妥善保存！', 4500))
+          .catch(err => { if (!err || err.name !== 'AbortError') download(); });
+        return;
+      }
+    } catch (e) { /* 不支援分享檔案時改用下載 */ }
+    download();
+  }
+
   // ==================== 3 步新手導覽 ====================
   function openOnboardingGuide(stepIdx = 0) {
     const steps = [
@@ -3758,6 +3914,7 @@
         title: '新手導覽（1/3）：認識地圖與城池',
         html: `
           <p>歡迎成為一方諸侯！你的目標是<strong>攻下地圖上全部 20 座名城，統一天下</strong>。</p>
+          <p>也可以提早獲勝：<strong>擁有 14 座城並稱帝（霸業勝利）</strong>，或讓<strong>其他勢力全部投降或滅亡（天下歸心）</strong>。</p>
           <ul style="margin:10px 0 0 20px;line-height:1.9;">
             <li>點選地圖上任何一座城池，右側就會顯示該城的金錢、糧草、兵力與駐守武將。</li>
             <li>畫著<strong>紅色連線</strong>的城池代表相鄰，你可以直接出兵攻打、施放計謀或輸送兵糧。</li>
@@ -3820,24 +3977,36 @@
   // ==================== 統一／戰敗結局畫面 ====================
   function openEndingModal() {
     const isWin = state.status === 'victory';
+    const vType = state.victoryType || 'unify';
     const pf = state.factions[state.playerFaction];
     const yearsTaken = Math.max(1, state.year - state.startYear + 1);
     const myOffs = GameEngine.getFactionOfficers(state, state.playerFaction).sort((a, b) => b.merit - a.merit);
     const mvp = myOffs[0] ? `${myOffs[0].name}（功勳 ${myOffs[0].merit}）` : pf.name;
     const rank = yearsTaken <= 3 ? '千古一帝（神級）' : yearsTaken <= 6 ? '開國聖主（上等）' : '亂世霸主（優良）';
+    const myCityCount = GameEngine.getFactionCities(state, state.playerFaction).length;
+    const totalCities = Object.keys(state.cities).length;
+
+    const winText = {
+      unify: { seal: '一統', title: '海內昇平・統一天下！', desc: `恭賀主公【${pf.name}】掃平群雄，${totalCities} 座名城盡歸版圖，開創千秋萬代之基業！`, head: '🏆 統一天下結算', timeLabel: '統一天下耗時' },
+      hegemony: { seal: '霸業', title: '帝業已成・霸業勝利！', desc: `主公【${pf.name}】登基稱帝，坐擁天下 ${myCityCount} 座名城，群雄已無力回天，霸業已然成就！`, head: '👑 霸業勝利結算', timeLabel: '成就霸業耗時' },
+      submission: { seal: '歸心', title: '四海賓服・天下歸心！', desc: `天下諸侯或降或滅，再無人能與【${pf.name}】爭鋒，四海之內盡皆歸心！`, head: '🕊️ 天下歸心結算', timeLabel: '天下歸心耗時' }
+    }[vType] || null;
+
+    const canContinue = isWin && vType !== 'unify' && myCityCount < totalCities;
 
     const html = isWin
       ? `
         <div class="ending-box">
-          <div class="imperial-seal">一統</div>
-          <h2 style="font-size:28px;color:#a82820;margin-bottom:6px;">海內昇平・統一天下！</h2>
-          <p>恭賀主公【${pf.name}】掃平群雄，廿座名城盡歸版圖，開創千秋萬代之基業！</p>
+          <div class="imperial-seal">${winText.seal}</div>
+          <h2 style="font-size:28px;color:#a82820;margin-bottom:6px;">${winText.title}</h2>
+          <p>${winText.desc}</p>
           <div class="ending-stats">
-            <div class="ending-stat-card"><span>統一天下耗時</span><strong>${yearsTaken} 年（${state.turn} 回合）</strong></div>
+            <div class="ending-stat-card"><span>${winText.timeLabel}</span><strong>${yearsTaken} 年（${state.turn} 回合）</strong></div>
             <div class="ending-stat-card"><span>帝王評級</span><strong>${rank}</strong></div>
             <div class="ending-stat-card"><span>戰役勝場／單挑勝場</span><strong>${state.stats.battlesWon} 勝 ／ ${state.stats.duelsWon} 勝</strong></div>
             <div class="ending-stat-card"><span>開國第一功臣</span><strong>${mvp}</strong></div>
           </div>
+          ${canContinue ? `<p style="margin-top:12px;color:#5a4632;">還有 ${totalCities - myCityCount} 座城池不在版圖內。您可以選擇「繼續遊戲」，把剩下的城池也打下來，完成一統天下！</p>` : ''}
         </div>
       `
       : `
@@ -3848,23 +4017,38 @@
         </div>
       `;
 
-    openModal(isWin ? '🏆 統一天下結算' : '江山易主', html, [
-      { text: '讀取存檔逆轉', cls: 'btn-secondary', onClick: () => openSaveLoadModal(true) },
-      {
-        text: '返回主畫面開新局',
+    const buttons = [];
+    if (canContinue) {
+      buttons.push({
+        text: '⚔️ 繼續遊戲，一統天下',
         cls: 'btn-primary',
         onClick: () => {
+          GameEngine.continueAfterVictory(state);
           closeModal();
-          refreshTitleScreen();
-          showScreen('title-screen');
+          renderAll();
+          showToast('霸業已成，繼續揮師一統天下！之後只要打下全部城池就會迎來最終結局。', 5000);
         }
+      });
+    }
+    if (!isWin) {
+      buttons.push({ text: '讀取存檔逆轉', cls: 'btn-secondary', onClick: () => openSaveLoadModal(true) });
+    }
+    buttons.push({
+      text: '返回主畫面開新局',
+      cls: canContinue ? 'btn-secondary' : 'btn-primary',
+      onClick: () => {
+        closeModal();
+        refreshTitleScreen();
+        showScreen('title-screen');
       }
-    ], { lockClose: true });
+    });
+
+    openModal(isWin ? winText.head : '江山易主', html, buttons, { lockClose: true });
   }
 
   function updateMuteButton() {
     const btn = document.getElementById('btn-mute');
-    if (btn) btn.textContent = SoundFX.isMuted() ? '🔇' : '🔊';
+    if (btn) btn.textContent = SoundFX.isMuted() ? '🔇 聲音關' : '🔊 聲音開';
     const bgmBtn = document.getElementById('btn-bgm');
     if (bgmBtn) bgmBtn.textContent = SoundFX.isBgmOn() ? '🎵 音樂開' : '🎵 音樂關';
   }
@@ -4598,6 +4782,7 @@
           showToast(res.msg, 5500);
           closeModal();
           renderAll();
+          if (state.status === 'victory') openEndingModal();
         }
       }
     ]);
@@ -4672,6 +4857,15 @@
       else SoundFX.click();
       showToast(res.msg, 3800);
       renderAll();
+    });
+
+    document.getElementById('btn-more-menu').addEventListener('click', () => { SoundFX.click(); openMoreMenu(); });
+    document.getElementById('btn-more-close').addEventListener('click', () => { SoundFX.click(); closeMoreMenu(); });
+    document.getElementById('more-menu-panel').addEventListener('click', (e) => {
+      if (e.target.id === 'more-menu-panel') closeMoreMenu();
+    });
+    document.querySelectorAll('#more-menu-panel .more-item').forEach(btn => {
+      if (!btn.classList.contains('more-keep-open')) btn.addEventListener('click', closeMoreMenu);
     });
 
     document.getElementById('btn-top-grain-trade').addEventListener('click', () => {

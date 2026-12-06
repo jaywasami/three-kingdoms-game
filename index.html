@@ -121,27 +121,47 @@
       </div>
 
       <div class="top-actions">
-        <button id="btn-advisor" class="btn-tool btn-tool-advisor" title="在野名將提醒、糧食預警與全國軍情雷達">🔔 情報<span id="advisor-badge" class="nav-badge hidden">0</span></button>
-        <button id="btn-prison" class="btn-tool btn-tool-prison" title="大牢俘虜勸降、勒索贖金與管理">⛓️ 大牢<span id="prison-badge" class="nav-badge badge-prison hidden">0</span></button>
-        <button id="btn-auto-domestic-all" class="btn-tool" title="幫所有自家城池自動安排本回合內政">⚡ 一鍵內政</button>
-        <button id="btn-top-grain-trade" class="btn-tool btn-tool-grain" title="隨時買進或賣出糧食">⚖️ 買賣糧食</button>
-        <button id="btn-merchant" class="btn-tool btn-tool-merchant" title="雲遊黑市商人：買神兵、軍糧、精兵與秘典">🏮 黑市<span id="merchant-badge" class="nav-badge badge-merchant hidden">來訪</span></button>
-        <button id="btn-tournament" class="btn-tool btn-tool-tourney" title="舉辦全國比武大會單挑淘汰賽">🏟️ 比武</button>
-        <button id="btn-quests" class="btn-tool btn-tool-quest" title="查看君主目標與領取獎勵">🎯 任務<span id="quest-badge" class="nav-badge hidden">0</span></button>
-        <button id="btn-emperor" class="btn-tool btn-tool-emperor" title="稱帝建國與自訂國號">👑 稱帝</button>
-        <button id="btn-treasury" class="btn-tool">💎 寶庫</button>
-        <button id="btn-rankings" class="btn-tool">🏆 英雄榜</button>
-        <button id="btn-diplomacy" class="btn-tool">🤝 外交</button>
-        <button id="btn-encyclopedia" class="btn-tool">📜 名將錄</button>
-        <button id="btn-chronicle" class="btn-tool">📰 戰報</button>
-        <button id="btn-save-load" class="btn-tool">💾 存讀檔</button>
-        <button id="btn-help" class="btn-tool">❓ 導覽</button>
-        <button id="btn-bgm" class="btn-tool" title="開啟或關閉古風背景音樂">🎵 音樂</button>
-        <button id="btn-mute" class="btn-tool" title="開啟或關閉全部聲音">🔊</button>
-        <button id="btn-return-title" class="btn-tool">🏠</button>
+        <button id="btn-advisor" class="btn-tool btn-tool-advisor top-act" title="在野名將提醒、糧食預警與全國軍情雷達"><span class="ta-icon">🔔</span><span class="ta-label">情報</span><span id="advisor-badge" class="nav-badge hidden">0</span></button>
+        <button id="btn-auto-domestic-all" class="btn-tool top-act" title="幫所有自家城池自動安排本回合內政"><span class="ta-icon">⚡</span><span class="ta-label">一鍵內政</span></button>
+        <button id="btn-quests" class="btn-tool btn-tool-quest top-act" title="查看君主目標與領取獎勵"><span class="ta-icon">🎯</span><span class="ta-label">任務</span><span id="quest-badge" class="nav-badge hidden">0</span></button>
+        <button id="btn-save-load" class="btn-tool top-act"><span class="ta-icon">💾</span><span class="ta-label">存讀檔</span></button>
+        <button id="btn-more-menu" class="btn-tool btn-tool-more top-act" title="大牢、買賣糧食、黑市、比武、稱帝、寶庫、外交等更多功能"><span class="ta-icon">☰</span><span class="ta-label">更多</span><span id="more-badge" class="nav-badge hidden">!</span></button>
         <button id="btn-end-turn" class="btn-end-turn">結束回合 ▶</button>
       </div>
     </header>
+
+    <!-- ☰ 更多功能選單（大圖示排列） -->
+    <div id="more-menu-panel" class="more-menu-panel hidden" role="dialog" aria-label="更多功能">
+      <div class="more-menu-sheet">
+        <div class="more-menu-head">
+          <strong>☰ 更多功能</strong>
+          <button type="button" id="btn-more-close" class="more-menu-close" aria-label="關閉">✕</button>
+        </div>
+        <div class="more-menu-group-title">軍政</div>
+        <div class="more-menu-grid">
+          <button id="btn-prison" class="btn-tool more-item btn-tool-prison" title="大牢俘虜勸降、勒索贖金與管理"><span class="more-icon">⛓️</span><span>大牢</span><span id="prison-badge" class="nav-badge badge-prison hidden">0</span></button>
+          <button id="btn-top-grain-trade" class="btn-tool more-item btn-tool-grain" title="隨時買進或賣出糧食"><span class="more-icon">⚖️</span><span>買賣糧食</span></button>
+          <button id="btn-merchant" class="btn-tool more-item btn-tool-merchant" title="雲遊黑市商人：買神兵、軍糧、精兵與秘典"><span class="more-icon">🏮</span><span>黑市</span><span id="merchant-badge" class="nav-badge badge-merchant hidden">來訪</span></button>
+          <button id="btn-tournament" class="btn-tool more-item btn-tool-tourney" title="舉辦全國比武大會單挑淘汰賽"><span class="more-icon">🏟️</span><span>比武</span></button>
+          <button id="btn-emperor" class="btn-tool more-item btn-tool-emperor" title="稱帝建國與自訂國號"><span class="more-icon">👑</span><span>稱帝</span></button>
+          <button id="btn-diplomacy" class="btn-tool more-item"><span class="more-icon">🤝</span><span>外交</span></button>
+          <button id="btn-treasury" class="btn-tool more-item"><span class="more-icon">💎</span><span>寶庫</span></button>
+        </div>
+        <div class="more-menu-group-title">資訊</div>
+        <div class="more-menu-grid">
+          <button id="btn-rankings" class="btn-tool more-item"><span class="more-icon">🏆</span><span>英雄榜</span></button>
+          <button id="btn-encyclopedia" class="btn-tool more-item"><span class="more-icon">📜</span><span>名將錄</span></button>
+          <button id="btn-chronicle" class="btn-tool more-item"><span class="more-icon">📰</span><span>戰報</span></button>
+          <button id="btn-help" class="btn-tool more-item"><span class="more-icon">❓</span><span>導覽</span></button>
+        </div>
+        <div class="more-menu-group-title">設定</div>
+        <div class="more-menu-grid">
+          <button id="btn-bgm" class="btn-tool more-item more-keep-open" title="開啟或關閉古風背景音樂">🎵 音樂</button>
+          <button id="btn-mute" class="btn-tool more-item more-keep-open" title="開啟或關閉全部聲音">🔊 聲音開</button>
+          <button id="btn-return-title" class="btn-tool more-item"><span class="more-icon">🏠</span><span>回主畫面</span></button>
+        </div>
+      </div>
+    </div>
 
     <!-- 中間主要區域：左側大地圖 + 右側城池操作面板 -->
     <div class="game-main" id="game-main">

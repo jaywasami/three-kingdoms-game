@@ -9,9 +9,11 @@ window.GameEngine = (function () {
   const CUSTOM_KEY = 'tk_custom_officer_v1';
 
   const DIFF_CONFIG = {
-    easy:   { label: '簡單', playerResMul: 1.35, aiResMul: 0.85, aiAggression: 0.26, playerDmgMul: 1.12 },
-    normal: { label: '普通', playerResMul: 1.0,  aiResMul: 1.0,  aiAggression: 0.42, playerDmgMul: 1.0  },
-    hard:   { label: '困難', playerResMul: 0.90, aiResMul: 1.22, aiAggression: 0.60, playerDmgMul: 0.95 }
+    // attackMargin：電腦兵力需達目標幾倍才出兵（城防高再加 0.2）；playerMargin：攻打玩家城池時的倍率；graceTurns：開局幾個月內不攻打玩家
+    // maxAttacks：每月最多出兵次數；coalition：是否會聯合抗衡玩家；aiPlotRate：電腦對玩家施計／挖角的頻率
+    easy:   { label: '簡單', playerResMul: 1.35, aiResMul: 0.85, aiAggression: 0.30, playerDmgMul: 1.12, attackMargin: 1.30, playerMargin: 1.55, graceTurns: 6, maxAttacks: 1, coalition: false, aiPlotRate: 0.035 },
+    normal: { label: '普通', playerResMul: 1.0,  aiResMul: 1.0,  aiAggression: 0.45, playerDmgMul: 1.0,  attackMargin: 1.20, playerMargin: 1.25, graceTurns: 3, maxAttacks: 1, coalition: true,  aiPlotRate: 0.09 },
+    hard:   { label: '困難', playerResMul: 0.90, aiResMul: 1.22, aiAggression: 0.62, playerDmgMul: 0.95, attackMargin: 1.10, playerMargin: 1.12, graceTurns: 0, maxAttacks: 1, coalition: true,  aiPlotRate: 0.16 }
   };
 
   function clamp(v, min, max) {
@@ -693,6 +695,7 @@ window.GameEngine = (function () {
     });
 
     addChronicle(state, `【登基稱帝】${origName} 順應天命築壇稱帝，建國號「${cleanDyn}」、改元「${cleanEra}」，四海歸心！`);
+    checkEndState(state);
     return {
       ok: true,
       msg: `👑 萬歲萬歲萬萬歲！國號【${cleanDyn}】、年號【${cleanEra}】正式立國！全國稅糧收入永久 +15%、登庸外交成功率 +10%，全城獲賜 400 金與 800 糧！`
@@ -2786,6 +2789,332 @@ window.GameEngine = (function () {
   }
 
   // ==================== 結束回合、季節收成、委任與電腦 AI ====================
+  // ==================== 電腦勢力戰略 AI（調兵前線・聯合出兵・聯合抗衡玩家・計謀外交） ====================
+  const AI_SCHEME_NAMES = { fire: '火計', burn_food: '燒糧', rumor: '流言', discord: '離間' };
+
+  function aiAtkPower(troops, morale) {
+    return troops * (0.7 + (morale || 70) / 150);
+  }
+
+  function aiDefPower(city) {
+    return city.troops * (0.75 + (city.morale || 70) / 145 + (city.defense || 0) * 0.004);
+  }
+
+  function ensureCoalition(state) {
+    if (!state.coalition) state.coalition = { active: false, since: 0 };
+    return state.coalition;
+  }
+
+  // 電腦眼中「可以開戰」的對象（同盟與抗衡聯盟期間的電腦彼此不打）
+  function isHostileForAi(state, fid, targetOwner) {
+    if (!targetOwner || targetOwner === fid) return false;
+    if (isAllied(state, fid, targetOwner)) return false;
+    const co = state.coalition;
+    if (co && co.active && targetOwner !== state.playerFaction) return false;
+    return true;
+  }
+
+  // 電腦用閒置金錢補足約 5 個月軍糧，避免大軍斷糧不敢出兵
+  function aiBuyFood(state, c) {
+    const want = Math.round(c.troops * 0.045) * 5 + 600;
+    if (c.food >= want) return;
+    const reserve = 1200;
+    if (c.gold <= reserve + 100) return;
+    const gp = getGrainPrice(state, c);
+    const units = Math.min(Math.ceil((want - c.food) / 100), Math.floor((c.gold - reserve) / gp.buyPrice));
+    if (units >= 1) {
+      c.gold -= units * gp.buyPrice;
+      c.food += units * 100;
+    }
+  }
+
+  // 後方城池把多餘兵力、糧食與武將往前線輸送
+  function aiShiftTroops(state, fid) {
+    const cities = getFactionCities(state, fid);
+    if (cities.length < 2) return;
+    const dist = {};
+    const queue = [];
+    cities.forEach(c => {
+      if (c.adj.some(n => state.cities[n] && isHostileForAi(state, fid, state.cities[n].owner))) {
+        dist[c.id] = 0;
+        queue.push(c.id);
+      }
+    });
+    if (queue.length === 0) return;
+    while (queue.length > 0) {
+      const id = queue.shift();
+      state.cities[id].adj.forEach(n => {
+        const nc = state.cities[n];
+        if (nc && nc.owner === fid && dist[n] === undefined) {
+          dist[n] = dist[id] + 1;
+          queue.push(n);
+        }
+      });
+    }
+    const leaderId = state.factions[fid]?.leaderId;
+    cities.forEach(c => {
+      const d = dist[c.id];
+      if (d === undefined || d === 0) return;
+      const nextHop = c.adj
+        .map(n => state.cities[n])
+        .filter(nc => nc && nc.owner === fid && dist[nc.id] !== undefined && dist[nc.id] < d)
+        .sort((a, b) => a.troops - b.troops)[0];
+      if (!nextHop) return;
+      const keep = 2500;
+      const room = Math.max(0, getCityTroopCap(nextHop) - nextHop.troops);
+      const move = Math.min(Math.round((c.troops - keep) * 0.35), room);
+      if (move >= 800) {
+        c.troops -= move;
+        nextHop.troops += move;
+      }
+      const foodMove = Math.max(0, Math.min(Math.round(c.food * 0.4), c.food - 800));
+      if (foodMove > 0) { c.food -= foodMove; nextHop.food += foodMove; }
+      const goldMove = Math.max(0, Math.round((c.gold - 1500) * 0.5));
+      if (goldMove > 0) { c.gold -= goldMove; nextHop.gold += goldMove; }
+      const frontOffs = getCityOfficers(state, nextHop.id);
+      const myOffs = getCityOfficers(state, c.id).filter(o => o.id !== leaderId);
+      if (frontOffs.length < 3 && myOffs.length > 1) {
+        const pick = myOffs.sort((a, b) => (b.lea + b.war) - (a.lea + a.war))[0];
+        pick.cityId = nextHop.id;
+        if (c.governorId === pick.id) c.governorId = null;
+      }
+    });
+  }
+
+  // 評估所有可攻打的目標：以兵力比判斷，兵力不足時可邀鄰近自家城池助攻
+  function aiFindAttacks(state, fid, diff) {
+    const cities = getFactionCities(state, fid);
+    const co = state.coalition;
+    const options = [];
+    const graceOver = (state.turn || 1) > (diff.graceTurns || 0);
+    cities.forEach(c => {
+      if (c.troops < 3400 || c.food < 950) return;
+      if (getCityOfficers(state, c.id).length === 0) return;
+      c.adj.forEach(nid => {
+        const t = state.cities[nid];
+        if (!t || !isHostileForAi(state, fid, t.owner)) return;
+        const isPlayer = t.owner === state.playerFaction;
+        if (isPlayer && !graceOver) return;
+        let need = (isPlayer ? diff.playerMargin : diff.attackMargin) + (t.defense >= 140 ? 0.2 : 0);
+        if (isPlayer && co && co.active) need -= 0.1;
+        const tTroops = Math.max(800, t.troops);
+        const lead = { city: c, troops: Math.round(c.troops * 0.65) };
+        const parts = [lead];
+        let power = c.troops;
+        if (power / tTroops < need) {
+          // 邀請同樣鄰接目標的自家城池助攻（最多兩城）
+          cities
+            .filter(h => h.id !== c.id && h.adj.includes(t.id) && h.troops >= 3000 && h.food >= 600)
+            .sort((x, y) => y.troops - x.troops)
+            .slice(0, 2)
+            .forEach(h => {
+              if (power / tTroops >= need) return;
+              parts.push({ city: h, troops: Math.round(h.troops * 0.5) });
+              power += h.troops * 0.75;
+            });
+        }
+        const ratio = power / tTroops;
+        if (ratio < need) return;
+        let score = ratio;
+        if (!isPlayer && getFactionCities(state, t.owner).length <= 2) score *= 1.15; // 優先吞併弱小
+        if (isPlayer && co && co.active) score *= 1.3;                                 // 聯合抗衡：集中打玩家
+        options.push({ target: t, parts, lead, ratio, score, isPlayer });
+      });
+    });
+    return options.sort((x, y) => y.score - x.score);
+  }
+
+  // 執行攻擊：打電腦直接模擬；打玩家則回傳守城戰資料
+  function aiExecuteAttack(state, fid, opt, pendingDefense) {
+    const { target, parts, lead } = opt;
+    const offs = getCityOfficers(state, lead.city.id).sort((a, b) => (b.lea + b.war) - (a.lea + a.war));
+    const atkIds = offs.slice(0, 2).map(o => o.id);
+    const extras = parts.filter(p => p !== lead);
+    if (opt.isPlayer) {
+      if (pendingDefense) return null;
+      return {
+        isPlayerAttacking: false,
+        fromCityId: lead.city.id,
+        toCityId: target.id,
+        attackerOfficerIds: atkIds,
+        attackerTroops: lead.troops,
+        attackerTroopType: offs[0]?.troop || 'cavalry',
+        foodCost: Math.round(lead.troops * 0.22),
+        reinforcements: extras.map(p => ({ cityId: p.city.id, troops: p.troops, foodCost: Math.round(p.troops * 0.22) }))
+      };
+    }
+    resolveAiVsAiBattle(state, lead.city, target, atkIds, lead.troops, Math.round(lead.troops * 0.22), extras);
+    return null;
+  }
+
+  // 玩家坐擁天下過半城池時，電腦諸侯聯合抗衡（普通／困難難度）
+  function updateCoalition(state, diff, aiFactions, reports) {
+    const co = ensureCoalition(state);
+    const total = Object.keys(state.cities).length;
+    const mine = getFactionCities(state, state.playerFaction).length;
+    const threshold = Math.ceil(total / 2);
+    const pname = state.factions[state.playerFaction]?.name || '我方';
+    if (!diff.coalition) {
+      co.active = false;
+      return;
+    }
+    if (!co.active && mine >= threshold && aiFactions.length >= 2) {
+      co.active = true;
+      co.since = state.turn;
+      // 電腦之間的舊盟約不受影響；與玩家的盟約有一半機率被撕毀
+      const betrayed = [];
+      aiFactions.forEach(fid => {
+        if (isAllied(state, fid, state.playerFaction) && Math.random() < 0.5) {
+          const idx = state.alliances.findIndex(x => (x.a === fid && x.b === state.playerFaction) || (x.b === fid && x.a === state.playerFaction));
+          if (idx >= 0) state.alliances.splice(idx, 1);
+          betrayed.push(state.factions[fid].name);
+        }
+      });
+      addChronicle(state, `【群雄合縱】天下諸侯畏懼 ${pname} 坐擁 ${mine} 城，暫棄前嫌結成抗衡聯盟！`);
+      reports.push({ icon: '⚔️', type: 'bad', text: `天下諸侯畏懼我方勢大（已佔 ${mine} 城），暫時停止彼此征戰，結成「抗衡聯盟」共同對付我方！${betrayed.length > 0 ? `其中 ${betrayed.join('、')} 撕毀了與我方的盟約。` : ''}（我方城池少於 ${threshold - 2} 座時聯盟才會瓦解）` });
+    } else if (co.active && (mine < threshold - 2 || aiFactions.length < 2)) {
+      co.active = false;
+      addChronicle(state, `【聯盟瓦解】抗衡 ${pname} 的諸侯聯盟各懷鬼胎，宣告解散！`);
+      reports.push({ icon: '🕊️', type: 'good', text: '諸侯的「抗衡聯盟」已經瓦解，各勢力重新開始互相征戰。' });
+    }
+  }
+
+  // 電腦對玩家施展計謀或挖角
+  function aiPlotAgainstPlayer(state, fid, diff, reports) {
+    const pf = state.playerFaction;
+    if (isAllied(state, fid, pf)) return;
+    const co = state.coalition;
+    const chance = diff.aiPlotRate * (co && co.active ? 1.5 : 1);
+    if (Math.random() >= chance) return;
+    const fac = state.factions[fid];
+    const pairs = [];
+    getFactionCities(state, fid).forEach(c => c.adj.forEach(n => {
+      const t = state.cities[n];
+      if (t && t.owner === pf) pairs.push({ src: c, tgt: t });
+    }));
+    if (pairs.length === 0) return;
+    const { src, tgt } = pairs[randInt(0, pairs.length - 1)];
+    const agents = getReadyOfficers(state, src.id);
+    if (agents.length === 0) return;
+
+    // 挖角：鎖定忠誠度偏低的武將
+    const leaderId = state.factions[pf]?.leaderId;
+    const poachable = getCityOfficers(state, tgt.id).filter(o => o.id !== leaderId && (o.loyalty || 75) < 72);
+    if (poachable.length > 0 && Math.random() < 0.45) {
+      const victim = poachable.sort((a, b) => a.loyalty - b.loyalty)[0];
+      const agent = agents.sort((a, b) => b.cha - a.cha)[0];
+      const rate = clamp((75 - victim.loyalty) * 0.025 + (agent.cha - 70) * 0.005, 0.05, 0.6);
+      agent.acted = true;
+      const oldLoyalty = victim.loyalty;
+      if (Math.random() < rate) {
+        victim.factionId = fid;
+        victim.cityId = src.id;
+        victim.loyalty = 72;
+        victim.acted = true;
+        if (tgt.governorId === victim.id) tgt.governorId = null;
+        syncOfficerTreasuresOwner(state, victim.id, fid);
+        addChronicle(state, `【良禽擇木】${fac.name} 的 ${agent.name} 說動 ${victim.name} 離開我方，投奔【${src.name}】！`);
+        reports.push({ icon: '🏃', type: 'bad', text: `${fac.name} 的 ${agent.name} 暗中招攬，【${tgt.name}】的 ${victim.name}（原忠誠 ${oldLoyalty}）投奔敵營！小提醒：常賞賜、封官可提高武將忠誠，避免被挖角。` });
+      } else {
+        victim.loyalty = clamp(victim.loyalty + 3, 0, 100);
+        reports.push({ icon: '🛡️', type: 'good', text: `${fac.name} 派 ${agent.name} 暗中招攬【${tgt.name}】的 ${victim.name}，被嚴詞拒絕！` });
+      }
+      return;
+    }
+
+    // 計謀：火計、燒糧、流言、離間
+    if (src.gold < 400) return;
+    const types = ['fire', 'burn_food', 'rumor', 'discord'];
+    const type = types[randInt(0, types.length - 1)];
+    const agent = agents.sort((a, b) => b.int - a.int)[0];
+    const before = { food: tgt.food, troops: tgt.troops, defense: tgt.defense, morale: tgt.morale };
+    const res = doScheme(state, src.id, tgt.id, agent.id, type);
+    if (!res.ok) return;
+    const sName = AI_SCHEME_NAMES[type];
+    if (!res.success) {
+      reports.push({ icon: '🛡️', type: 'good', text: `${fac.name} 的 ${agent.name} 企圖對【${tgt.name}】施展「${sName}」，被我軍識破！` });
+      return;
+    }
+    const bits = [];
+    if (before.food > tgt.food) bits.push(`糧草 -${(before.food - tgt.food).toLocaleString()}`);
+    if (before.troops > tgt.troops) bits.push(`兵力 -${(before.troops - tgt.troops).toLocaleString()}`);
+    if (before.defense > tgt.defense) bits.push(`城防 -${before.defense - tgt.defense}`);
+    if (before.morale > tgt.morale) bits.push(`士氣 -${before.morale - tgt.morale}`);
+    if (type === 'discord') bits.push('城中武將忠誠度下降，小心被挖角');
+    addChronicle(state, `【敵軍${sName}】${fac.name} 的 ${agent.name} 對我方【${tgt.name}】施展${sName}得手！`);
+    reports.push({ icon: type === 'discord' || type === 'rumor' ? '🗣️' : '🔥', type: 'bad', text: `${fac.name} 的 ${agent.name} 對【${tgt.name}】施展「${sName}」得手：${bits.join('、') || '我軍受到騷擾'}。` });
+  }
+
+  // 電腦之間結盟、向玩家求盟、背棄盟約
+  function aiDiplomacy(state, aiFactions, diff, reports) {
+    const pf = state.playerFaction;
+    const co = state.coalition;
+    const troopsOf = fid => getFactionCities(state, fid).reduce((s, c) => s + c.troops, 0);
+    const neighborsOf = fid => {
+      const set = new Set();
+      getFactionCities(state, fid).forEach(c => c.adj.forEach(n => {
+        const o = state.cities[n]?.owner;
+        if (o && o !== fid) set.add(o);
+      }));
+      return [...set];
+    };
+    let offer = null;
+
+    aiFactions.forEach(fid => {
+      const fac = state.factions[fid];
+      const myTroops = troopsOf(fid);
+      const nbs = neighborsOf(fid);
+
+      // 背棄與玩家的盟約
+      if (isAllied(state, fid, pf)) {
+        const breakChance = co && co.active ? 0.15 : diff.aiPlotRate * 0.25;
+        if (Math.random() < breakChance) {
+          const idx = state.alliances.findIndex(x => (x.a === fid && x.b === pf) || (x.b === fid && x.a === pf));
+          if (idx >= 0) {
+            state.alliances.splice(idx, 1);
+            addChronicle(state, `【背信棄義】${fac.name} 撕毀與我方的盟約！`);
+            reports.push({ icon: '💔', type: 'bad', text: `${fac.name} 背棄盟約，與我方斷交！邊境要多加防備。` });
+          }
+        }
+        return;
+      }
+      if (co && co.active) return;
+
+      // 遇到強敵時，與同樣受威脅的其他電腦勢力結盟
+      const strong = nbs.find(o => o !== pf && troopsOf(o) > myTroops * 1.3);
+      const strongPlayer = nbs.includes(pf) && troopsOf(pf) > myTroops * 1.3;
+      const hugeThreat = nbs.some(o => troopsOf(o) > myTroops * 1.8);
+      if ((strong || strongPlayer) && Math.random() < (hugeThreat ? 0.12 : 0.05)) {
+        const enemy = strong || pf;
+        const partner = aiFactions.find(o => o !== fid && o !== enemy && !isAllied(state, fid, o) && neighborsOf(o).includes(enemy));
+        if (partner) {
+          state.alliances.push({ a: fid, b: partner, turns: 6 });
+          addChronicle(state, `【合縱連橫】${fac.name} 與 ${state.factions[partner].name} 結為同盟，共抗 ${state.factions[enemy].name}！`);
+          if (enemy === pf) {
+            reports.push({ icon: '🤝', type: 'bad', text: `${fac.name} 與 ${state.factions[partner].name} 結為同盟，聯手對抗我方！` });
+          }
+          return;
+        }
+      }
+
+      // 弱小鄰國主動向玩家求盟（每月最多一件）
+      if (!offer && nbs.includes(pf) && troopsOf(pf) > myTroops * 1.2 && Math.random() < 0.05) {
+        offer = { factionId: fid, factionName: fac.name };
+      }
+    });
+    return offer;
+  }
+
+  function acceptAllianceOffer(state, factionId) {
+    const pf = state.playerFaction;
+    if (!state.factions[factionId] || getFactionCities(state, factionId).length === 0) return { ok: false, msg: '對方勢力已不存在。' };
+    if (isAllied(state, pf, factionId)) return { ok: false, msg: '雙方已是同盟。' };
+    state.alliances.push({ a: pf, b: factionId, turns: 6 });
+    state.factions[pf].reputation = (state.factions[pf].reputation || 50) + 3;
+    addChronicle(state, `【秦晉之好】${state.factions[factionId].name} 主動求盟，與 ${state.factions[pf].name} 締結 6 個月同盟！`);
+    return { ok: true, msg: `已與 ${state.factions[factionId].name} 締結 6 個月同盟，期間互不侵犯（名聲 +3）！` };
+  }
+
   function advanceTurn(state) {
     // 1. 先執行玩家設定「委任太守」的城池自動內政
     getFactionCities(state, state.playerFaction).forEach(c => {
@@ -2799,19 +3128,18 @@ window.GameEngine = (function () {
     const diff = DIFF_CONFIG[state.difficulty] || DIFF_CONFIG.normal;
     const aiFactions = Object.keys(state.factions).filter(fid => fid !== state.playerFaction && getFactionCities(state, fid).length > 0);
 
+    const aiReports = [];
+    updateCoalition(state, diff, aiFactions, aiReports);
+
     for (const fid of aiFactions) {
+      if (getFactionCities(state, fid).length === 0) continue;
+      // 先施展計謀／挖角（武將尚未被內政佔用）
+      aiPlotAgainstPlayer(state, fid, diff, aiReports);
+
       const cities = getFactionCities(state, fid);
-      // 電腦內政、緊急購糧與尋才
+      // 電腦內政、補足軍糧與尋才
       cities.forEach(c => {
-        // AI 若錢多糧少會自動購糧，避免電腦勢力莫名斷糧！
-        if (c.food < 700 && c.gold >= 1000) {
-          const gp = getGrainPrice(state, c);
-          const units = Math.min(10, Math.floor((c.gold - 400) / gp.buyPrice));
-          if (units >= 2) {
-            c.gold -= units * gp.buyPrice;
-            c.food += units * 100;
-          }
-        }
+        aiBuyFood(state, c);
         autoDomesticCity(state, c.id);
         const freeLocal = getFreeOfficersInCity(state, c.id);
         if (freeLocal.length > 0 && Math.random() < 0.22) {
@@ -2823,47 +3151,31 @@ window.GameEngine = (function () {
         }
       });
 
-      // 電腦評估出兵攻打相鄰城池（會考慮目標城防與糧食，不會盲目送頭！）
-      if (Math.random() < diff.aiAggression) {
-        let bestMove = null;
-        cities.forEach(c => {
-          if (c.troops < 3400 || c.food < 950) return;
-          const offs = getCityOfficers(state, c.id);
-          if (offs.length === 0) return;
-          c.adj.forEach(nid => {
-            const target = state.cities[nid];
-            if (!target || target.owner === fid || isAllied(state, fid, target.owner)) return;
-            const ratio = c.troops / Math.max(800, target.troops);
-            const minRatio = target.defense >= 140 ? 1.45 : 1.25;
-            if (ratio >= minRatio && (!bestMove || ratio > bestMove.ratio)) {
-              bestMove = { from: c, to: target, ratio, offs };
-            }
-          });
-        });
+      // 後方兵糧與武將往前線集結
+      aiShiftTroops(state, fid);
 
-        if (bestMove) {
-          const sendTroops = Math.round(bestMove.from.troops * 0.65);
-          const foodCost = Math.round(sendTroops * 0.22);
-          const atkIds = bestMove.offs.sort((a, b) => (b.lea + b.war) - (a.lea + a.war)).slice(0, 2).map(o => o.id);
-
-          if (bestMove.to.owner === state.playerFaction && !pendingDefense) {
-            // 玩家親自進入守城戰！
-            pendingDefense = {
-              isPlayerAttacking: false,
-              fromCityId: bestMove.from.id,
-              toCityId: bestMove.to.id,
-              attackerOfficerIds: atkIds,
-              attackerTroops: sendTroops,
-              attackerTroopType: bestMove.offs[0].troop || 'cavalry',
-              foodCost
-            };
-          } else if (bestMove.to.owner !== state.playerFaction) {
-            // 電腦打電腦：快速模擬結果
-            resolveAiVsAiBattle(state, bestMove.from, bestMove.to, atkIds, sendTroops, foodCost);
-          }
+      // 評估出兵（以實際戰力估算勝算，可多城聯合出兵，不會盲目送頭）
+      const sizePenalty = clamp(1.2 - getFactionCities(state, fid).length * 0.06, 0.4, 1.1); // 版圖越大越難兼顧，避免一家獨大太快
+      if (Math.random() < diff.aiAggression * sizePenalty) {
+        const options = aiFindAttacks(state, fid, diff);
+        const usedCities = new Set();
+        const usedTargets = new Set();
+        let launched = 0;
+        for (const opt of options) {
+          if (launched >= diff.maxAttacks) break;
+          if (usedTargets.has(opt.target.id) || opt.parts.some(p => usedCities.has(p.city.id))) continue;
+          if (opt.target.owner === fid) continue;
+          if (opt.isPlayer && pendingDefense) continue;
+          const pd = aiExecuteAttack(state, fid, opt, pendingDefense);
+          if (pd) pendingDefense = pd;
+          opt.parts.forEach(p => usedCities.add(p.city.id));
+          usedTargets.add(opt.target.id);
+          launched++;
         }
       }
     }
+
+    const allianceOffer = aiDiplomacy(state, aiFactions.filter(fid => getFactionCities(state, fid).length > 0), diff, aiReports);
 
     // 3. 推進月份、年份、同盟剩餘回合與季節收成
     state.turn++;
@@ -3004,16 +3316,27 @@ window.GameEngine = (function () {
       triggeredEvent,
       prisonEscapes,
       merchantArrived,
+      aiReports,
+      allianceOffer,
       advisorReport: getAdvisorReport(state)
     };
   }
 
-  function resolveAiVsAiBattle(state, fromCity, toCity, atkIds, sendTroops, foodCost) {
+  function resolveAiVsAiBattle(state, fromCity, toCity, atkIds, sendTroops, foodCost, extraParts = []) {
     fromCity.troops = Math.max(200, fromCity.troops - sendTroops);
     fromCity.food = Math.max(0, fromCity.food - foodCost);
 
-    const atkPower = sendTroops * (0.7 + fromCity.morale / 150) * (0.9 + Math.random() * 0.25);
-    const defPower = toCity.troops * (0.75 + toCity.morale / 145 + toCity.defense * 0.004) * (0.9 + Math.random() * 0.25);
+    let atkPower = aiAtkPower(sendTroops, fromCity.morale);
+    (extraParts || []).forEach(p => {
+      const send = Math.min(p.troops, Math.max(0, p.city.troops - 500));
+      p.city.troops -= send;
+      p.city.food = Math.max(0, p.city.food - Math.round(send * 0.22));
+      sendTroops += send;
+      atkPower += aiAtkPower(send, p.city.morale);
+    });
+    if ((extraParts || []).length > 0) atkPower *= 1.08;
+    atkPower *= (0.9 + Math.random() * 0.25);
+    const defPower = aiDefPower(toCity) * (0.9 + Math.random() * 0.25);
 
     const atkName = state.factions[fromCity.owner].name;
     const defName = state.factions[toCity.owner].name;
@@ -3045,19 +3368,53 @@ window.GameEngine = (function () {
       }
     } else {
       toCity.troops = Math.max(500, Math.round(toCity.troops * 0.65));
+      toCity.defense = Math.max(25, Math.round(toCity.defense * 0.9));
       fromCity.troops += Math.round(sendTroops * 0.35);
       addChronicle(state, `【僵持不下】${atkName} 進攻【${toCity.name}】遭 ${defName} 頑強擊退！`);
     }
   }
 
+  // 勝敗判定：一統天下（全部城池）、霸業勝利（七成城池＋稱帝）、天下歸心（其餘勢力全數投降或覆滅）
+  function getVictoryRules() {
+    const total = GameData.CITIES.length;
+    return { total, hegemonyCities: Math.ceil(total * 0.7) };
+  }
+
   function checkEndState(state) {
-    const ownCount = getFactionCities(state, state.playerFaction).length;
-    if (ownCount >= GameData.CITIES.length) {
-      state.status = 'victory';
-    } else if (ownCount === 0) {
+    if (state.status !== 'playing') return state.status;
+    const pf = state.playerFaction;
+    const ownCount = getFactionCities(state, pf).length;
+    const { total, hegemonyCities } = getVictoryRules();
+    if (ownCount === 0) {
       state.status = 'defeat';
+      return state.status;
+    }
+    if (ownCount >= total) {
+      state.status = 'victory';
+      state.victoryType = 'unify';
+      return state.status;
+    }
+    if (!state.continuedAfterVictory) {
+      const rivals = Object.keys(state.factions).filter(fid => fid !== pf && getFactionCities(state, fid).length > 0);
+      if (rivals.length === 0) {
+        state.status = 'victory';
+        state.victoryType = 'submission';
+      } else if (state.imperial && ownCount >= hegemonyCities) {
+        state.status = 'victory';
+        state.victoryType = 'hegemony';
+      }
     }
     return state.status;
+  }
+
+  // 霸業勝利／天下歸心後選擇繼續遊戲，直到一統天下
+  function continueAfterVictory(state) {
+    if (state.status !== 'victory' || state.victoryType === 'unify') return false;
+    state.continuedAfterVictory = true;
+    state.status = 'playing';
+    addChronicle(state, '【再續霸業】主公決意揮師再進，誓要廿城盡歸版圖！');
+    autoSave(state);
+    return true;
   }
 
   function applyEventChoice(state, eventObj, choiceIdx) {
@@ -3147,6 +3504,34 @@ window.GameEngine = (function () {
     } catch (e) {
       return null;
     }
+  }
+
+  // ==================== 存檔備份：匯出成檔案、在別的裝置匯入 ====================
+  const EXPORT_MARK = 'sanguo-qunxiong-save';
+
+  function exportSaveText(state) {
+    const payload = makeSavePayload(state);
+    return JSON.stringify({ format: EXPORT_MARK, version: 1, ...payload });
+  }
+
+  function getExportFileName(state) {
+    // 用英數檔名，避免部分手機或瀏覽器把中文檔名改成「download」而遺失副檔名
+    const mm = String(state.month).padStart(2, '0');
+    return `sanguo-save-${state.year}-${mm}.json`;
+  }
+
+  function importSaveText(text) {
+    let parsed;
+    try {
+      parsed = JSON.parse(String(text || '').replace(/^\uFEFF/, ''));
+    } catch (e) {
+      return { ok: false, msg: '這個檔案不是遊戲存檔（無法讀取內容）。' };
+    }
+    const st = parsed && (parsed.format === EXPORT_MARK || parsed.meta) ? parsed.state : null;
+    if (!st || !st.cities || !st.factions || !st.officers || !st.playerFaction) {
+      return { ok: false, msg: '這個檔案不是本遊戲的存檔，請確認選對了檔案。' };
+    }
+    return { ok: true, state: st, meta: parsed.meta || null };
   }
 
   function deleteSlot(slotNum) {
@@ -3256,6 +3641,12 @@ window.GameEngine = (function () {
     advanceTurn,
     applyEventChoice,
     checkEndState,
+    exportSaveText,
+    importSaveText,
+    getExportFileName,
+    continueAfterVictory,
+    getVictoryRules,
+    acceptAllianceOffer,
     autoSave,
     getAutoSaveMeta,
     loadAutoSave,
