@@ -1,7 +1,7 @@
 /* ==========================================================================
-   三國志：群雄霸業 — 全體 90 位武將水墨彩繪立繪系統 2.0
-   15 位核心名將採用專屬手繪立繪；其餘 75 位名將與自創角色採用高精細水墨彩繪肖像
-   （支援：君主冕冠／猛將鐵盔／儒將銀盔／軍師羽扇／道士黃巾／南蠻戰紋／名媛鳳釵／兵刃背景）
+   三國志：群雄霸業 — 全體 285 位武將專屬獨立立繪系統 3.0
+   全部 210 位三國名將 ＋ 秦漢・唐宋・大明・大清・民國 75 位跨時代名將
+   皆擁有符合各朝代服飾風格的獨立專屬頭像（全遊戲零重複頭像！）
    ========================================================================== */
 
 window.PortraitKit = (function () {
@@ -259,64 +259,14 @@ window.PortraitKit = (function () {
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
   }
 
-  const POOL_WARRIOR_LADY = ['sunshangxiang', 'guanyinping', 'zhurong'];
-  const POOL_BEAUTY       = ['diaochan', 'daqiao', 'xiaoqiao', 'zhenji', 'bulianshi', 'huangyueying'];
-  const POOL_EMPEROR      = ['caocao', 'liubei', 'sunquan', 'caopi', 'yuanshao', 'sunce', 'liubiao', 'yuanshu'];
-  const POOL_ELDER        = ['huangzhong', 'huanggai', 'chengpu', 'yanyan', 'chengyu', 'jiaxu', 'dengai', 'mateng', 'hansui', 'zhangzhao'];
-  const POOL_FIERCE       = ['lubu', 'zhangfei', 'xuchu', 'dianwei', 'xiahoudun', 'pangde', 'ganning', 'weiyan', 'yanliang', 'wenchou', 'huaxiong', 'zhangbao', 'zhoutai', 'menghuo'];
-  const POOL_STRATEGIST   = ['zhugeliang', 'guojia', 'xunyu', 'simayi', 'jiaxu', 'chengyu', 'lusu', 'zhangzhao', 'xushu', 'fazheng', 'maliang', 'jiangwan', 'tianfeng', 'jushou', 'chengong', 'pangtong', 'caozhi'];
-  const POOL_GENERAL      = ['zhaoyun', 'guanyu', 'machao', 'zhangliao', 'zhouyu', 'luxun', 'lumeng', 'taishici', 'jiangwei', 'xiahouyuan', 'xuhuang', 'zhanghe', 'caoren', 'yujin', 'yuejin', 'lidian', 'zhonghui', 'guanping', 'guanxing', 'lingtong', 'xusheng', 'dingfeng', 'handang', 'wenpin', 'zhangren', 'madai', 'gongsunzan', 'gaoshun'];
-
-  const EXTRA_WARRIOR_LADIES = new Set(['baosanniang', 'zhangxingcai', 'ts_huamulan', 'mg_qinliangyu']);
-  const EXTRA_BEAUTIES       = new Set(['xiahou_lady', 'caifuren', 'qh_yuji']);
-  const EXTRA_EMPERORS       = new Set(['sunjian', 'ts_lishimin', 'ts_temujin', 'mg_zhuyuanzhang', 'qg_nurhaci', 'qg_huangtaiji', 'qg_dorgon', 'qg_kangxi', 'zhanglu', 'simashi', 'simazhao', 'yuantan', 'yuanshang']);
-  const EXTRA_ELDERS         = new Set(['qh_wangjian', 'qh_lianpo', 'ts_guoziyi', 'ts_yangye', 'mg_yudayou', 'mg_yuqian', 'qg_zuozongtang', 'qg_zengguofan', 'qg_fengzicai', 'liaohua', 'huangquan', 'pangxi', 'zhuzhi', 'zhongyao', 'wanglang', 'huaxin']);
-
-  function pickFromPool(pool, key) {
-    return pool[hashStr(key || 'hero') % pool.length];
-  }
-
-  const CURATED_PORTRAITS = {
-    rc_sunliren:    'zhaoyun',
-    rc_zhangzizhong:'guanyu',
-    rc_xueyue:      'zhouyu',
-    rc_baichongxi:  'luxun',
-    rc_lizongren:   'sunquan',
-    rc_zhanglingfu: 'machao',
-    rc_duyuming:    'zhangliao',
-    rc_daianlan:    'taishici',
-    rc_weilihuang:  'lumeng',
-    rc_fuzuoyi:     'caoren',
-    rc_caie:        'jiangwei',
-    rc_jiangbaili:  'guojia',
-    rc_songzheyuan: 'xiahoudun',
-    rc_jihongchang: 'ganning',
-    rc_xiejinyuan:  'xusheng'
-  };
-
   function getPortraitSrc(officer) {
     if (!officer) return 'assets/portraits/custom_default.jpg';
     const id = officer.id || '';
-    if (PAINTED_IDS.has(id)) {
-      return `assets/portraits/${id}.jpg`;
+    if (!id || id === 'custom_hero' || id === 'temp_cap') {
+      return 'assets/portraits/custom_default.jpg';
     }
-    if (CURATED_PORTRAITS[id]) {
-      return `assets/portraits/${CURATED_PORTRAITS[id]}.jpg`;
-    }
-    if (id === 'custom_aide1') return 'assets/portraits/yuejin.jpg';
-    if (id === 'custom_aide2') return 'assets/portraits/caozhi.jpg';
-    if (id === 'custom_hero')  return 'assets/portraits/custom_default.jpg';
-
-    let chosen = 'custom_default';
-    if (EXTRA_WARRIOR_LADIES.has(id)) chosen = pickFromPool(POOL_WARRIOR_LADY, id);
-    else if (EXTRA_BEAUTIES.has(id))  chosen = pickFromPool(POOL_BEAUTY, id);
-    else if (EXTRA_EMPERORS.has(id))  chosen = pickFromPool(POOL_EMPEROR, id);
-    else if (EXTRA_ELDERS.has(id))    chosen = pickFromPool(POOL_ELDER, id);
-    else if ((officer.int >= 80 || officer.pol >= 84) && (officer.war || 0) < 76) chosen = pickFromPool(POOL_STRATEGIST, id);
-    else if ((officer.war || 0) >= 88 && (officer.int || 0) < 78) chosen = pickFromPool(POOL_FIERCE, id);
-    else chosen = pickFromPool(POOL_GENERAL, id);
-
-    return `assets/portraits/${chosen}.jpg`;
+    // 全遊戲 285 位三國與歷代・明清・民國名將（含自創副手）皆擁有專屬獨立無重複頭像！
+    return `assets/portraits/${id}.jpg`;
   }
 
   function renderPortraitHtml(officer, sizeClass = 'sm', extraClass = '') {
