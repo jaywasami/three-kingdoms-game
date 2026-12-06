@@ -933,7 +933,29 @@ window.GameData = (function () {
     { id: 'imperial_seal', name: '傳國玉璽',   cat: 'relic',  icon: '👑', rarity: '絕世', bonuses: { cha: 12, pol: 10, lea: 6 }, initOwner: null, desc: '受命於天、既壽永昌！天下諸侯夢寐以求的至高神器！' },
     { id: 'yushan_fan',    name: '白羽扇',     cat: 'relic',  icon: '🪶', rarity: '神品', bonuses: { int: 8, cha: 5 },  initOwner: 'zhugeliang', desc: '臥龍先生羽扇綸巾，輕搖之間決勝千里。' },
     { id: 'jiaowei_qin',   name: '焦尾古琴',   cat: 'relic',  icon: '🎵', rarity: '名品', bonuses: { int: 6, cha: 8 },  initOwner: 'zhouyu',     desc: '曲有誤、周郎顧，音色清越的天下名琴。' },
-    { id: 'heshibi_jade',  name: '和氏璧',     cat: 'relic',  icon: '💎', rarity: '神品', bonuses: { cha: 10, pol: 8 }, initOwner: null,         desc: '價值連城的無瑕美玉，佩之則賢才紛紛來投。' }
+    { id: 'heshibi_jade',  name: '和氏璧',     cat: 'relic',  icon: '💎', rarity: '神品', bonuses: { cha: 10, pol: 8 }, initOwner: null,         desc: '價值連城的無瑕美玉，佩之則賢才紛紛來投。' },
+
+    // ==================== 歷代與明清名器寶物（+16 件，共 40 件名器！） ====================
+    // 歷代神兵
+    { id: 'bawang_qiang',  name: '霸王槍',     cat: 'weapon', icon: '⚔️', rarity: '絕世', bonuses: { war: 12, lea: 3 }, initOwner: 'qh_xiangyu',       desc: '西楚霸王精鋼長槍，千軍萬馬中無人可擋一合！' },
+    { id: 'zhanlu_jian',   name: '湛盧神劍',   cat: 'weapon', icon: '⚔️', rarity: '神品', bonuses: { war: 9, cha: 5 },  initOwner: null,               desc: '歐冶子所鑄仁道第一名劍，鋒利無雙且彰顯王氣。' },
+    { id: 'liquan_qiang',  name: '瀝泉神槍',   cat: 'weapon', icon: '⚔️', rarity: '神品', bonuses: { war: 10, lea: 5 }, initOwner: 'ts_yuefei',        desc: '岳武穆隨身神槍，精忠報國威震中原！' },
+    { id: 'qijia_dao',     name: '戚家倭刀',   cat: 'weapon', icon: '⚔️', rarity: '神品', bonuses: { war: 9, lea: 4 },  initOwner: 'mg_qijiguang',     desc: '戚繼光改良精鑄長刀，配鴛鴦陣所向披靡。' },
+    { id: 'zhentian_gong', name: '震天寶弓',   cat: 'weapon', icon: '🏹', rarity: '神品', bonuses: { war: 10, lea: 3 }, initOwner: 'ts_xuerengui',     desc: '三箭定天山之神弓，百步穿楊震懾敵軍。' },
+    { id: 'taie_jian',     name: '泰阿寶劍',   cat: 'weapon', icon: '⚔️', rarity: '名品', bonuses: { war: 7, lea: 5 },  initOwner: null,               desc: '秦王佩劍，出鞘之時威嚴如山河壓陣。' },
+    // 歷代名馬
+    { id: 'wuzhui_ma',     name: '烏騅寶馬',   cat: 'horse',  icon: '🐎', rarity: '絕世', bonuses: { lea: 8, war: 6 },  initOwner: 'qh_xiangyu',       desc: '通體烏黑四蹄踏雪的霸王神駒，日行千里！' },
+    { id: 'zhaoyebai_ma',  name: '照夜白',     cat: 'horse',  icon: '🐎', rarity: '神品', bonuses: { lea: 8, cha: 5 },  initOwner: 'ts_lishimin',      desc: '盛唐名馬，昂首嘶風助帝王橫掃九州。' },
+    { id: 'longque_ma',    name: '大宛汗血馬', cat: 'horse',  icon: '🐎', rarity: '神品', bonuses: { lea: 9, war: 4 },  initOwner: 'qh_huoqubing',     desc: '西域極品汗血寶馬，千里奔襲如天兵降臨！' },
+    { id: 'bailong_ju',    name: '關外白龍駒', cat: 'horse',  icon: '🐎', rarity: '名品', bonuses: { lea: 7, war: 3 },  initOwner: null,               desc: '關外良駒，耐力驚人、雪原山地皆如履平地。' },
+    // 歷代兵書與火器奇圖
+    { id: 'wuzi_bingfa',   name: '吳子兵法',   cat: 'book',   icon: '📖', rarity: '神品', bonuses: { lea: 9, int: 7 },  initOwner: 'qh_wuqi',          desc: '戰國兵家經典，治軍練兵與攻守法度皆備。' },
+    { id: 'jixiao_book',   name: '紀效新書',   cat: 'book',   icon: '📖', rarity: '神品', bonuses: { lea: 8, pol: 6, int: 5 }, initOwner: 'mg_qijiguang', desc: '戚繼光實戰兵學寶典，紀律嚴明戰無不勝。' },
+    { id: 'hongyi_cannon', name: '紅夷巨砲圖', cat: 'book',   icon: '💥', rarity: '神品', bonuses: { int: 10, lea: 6 }, initOwner: 'mg_yuanchonghuan', desc: '明清重砲鑄造與轟城秘錄，攻城破防威力驚人！' },
+    { id: 'shaobing_book', name: '青田奇門卷', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { int: 12, pol: 5 }, initOwner: 'mg_liubowen',      desc: '相傳劉伯溫所藏天文兵法奇卷，料敵先機！' },
+    // 歷代珍寶
+    { id: 'xuanjia_armor', name: '玄甲龍鱗袍', cat: 'relic',  icon: '🛡️', rarity: '神品', bonuses: { lea: 8, war: 5 },  initOwner: 'ts_lishimin',      desc: '大唐玄甲軍鎮軍名甲，刀箭難傷、氣勢如虹。' },
+    { id: 'guoxing_seal',  name: '延平王金印', cat: 'relic',  icon: '👑', rarity: '神品', bonuses: { cha: 11, lea: 6 }, initOwner: 'mg_zhengchenggong',desc: '威鎮海疆的國姓爺金印，極大鼓舞將士忠誠與名聲！' }
   ];
 
   const TREASURE_CATS = {
@@ -1019,6 +1041,33 @@ window.GameData = (function () {
     { a: 'guansuo', b: 'baosanniang', type: 'marriage', label: '神俠佳偶' }
   ];
 
+  // 10 大君主霸業目標任務（達成即領豐厚資源、兵力與名器寶物！）
+  const QUESTS = [
+    { id: 'q_dev100',   icon: '🌾', title: '富國強兵', desc: '任一座自家城池的「農業」或「商業」達到 100', target: 100, rewardText: '主城 +600 金、+1,200 糧', reward: { gold: 600, food: 1200 } },
+    { id: 'q_trade',    icon: '⚖️', title: '糧商奇才', desc: '完成 1 次買糧或賣糧交易', target: 1, rewardText: '主城 +450 金、+900 糧', reward: { gold: 450, food: 900 } },
+    { id: 'q_build',    icon: '🏗️', title: '築城興邦', desc: '在自家城池興建 1 座特色設施（大市場／大兵營等）', target: 1, rewardText: '主城 +500 金、名聲 +8', reward: { gold: 500, rep: 8 } },
+    { id: 'q_battle1',  icon: '⚔️', title: '首戰告捷', desc: '贏得第 1 場戰場勝利', target: 1, rewardText: '主城 +800 金、+1,500 精兵', reward: { gold: 800, troops: 1500 } },
+    { id: 'q_duel1',    icon: '⚡', title: '一騎當千', desc: '贏得第 1 場武將單挑勝利', target: 1, rewardText: '全國城池士氣 +15、名聲 +12', reward: { moraleAll: 15, rep: 12 } },
+    { id: 'q_off20',    icon: '🤝', title: '廣納賢才', desc: '麾下武將總數達到 20 位', target: 20, rewardText: '主城 +700 金、隨機名器寶物 1 件！', reward: { gold: 700, treasure: true } },
+    { id: 'q_equip2',   icon: '💎', title: '神兵護主', desc: '為麾下武將裝備至少 2 件名器寶物', target: 2, rewardText: '主城 +600 金、+1,500 糧', reward: { gold: 600, food: 1500 } },
+    { id: 'q_city5',    icon: '🏯', title: '問鼎中原', desc: '擁有至少 5 座城池', target: 5, rewardText: '主城 +1,200 金、+2,500 糧、名聲 +15', reward: { gold: 1200, food: 2500, rep: 15 } },
+    { id: 'q_emperor',  icon: '👑', title: '登基稱帝', desc: '完成「稱帝建國」大典，建立自己的王朝！', target: 1, rewardText: '主城 +2,000 金、+4,000 糧、隨機絕世寶物 1 件！', reward: { gold: 2000, food: 4000, treasure: true } },
+    { id: 'q_city10',   icon: '🐉', title: '半壁江山', desc: '擁有至少 10 座城池', target: 10, rewardText: '主城 +2,500 金、+4,000 精兵、名聲 +25', reward: { gold: 2500, troops: 4000, rep: 25 } }
+  ];
+
+  // 稱帝建國經典國號與年號參考
+  const DYNASTY_PRESETS = [
+    { name: '大漢', era: '興漢' },
+    { name: '大魏', era: '黃初' },
+    { name: '大吳', era: '黃武' },
+    { name: '大秦', era: '始元' },
+    { name: '大唐', era: '貞觀' },
+    { name: '大宋', era: '建隆' },
+    { name: '大明', era: '洪武' },
+    { name: '大清', era: '康熙' },
+    { name: '大華', era: '天統' }
+  ];
+
   return {
     SKILLS,
     TROOP_TYPES,
@@ -1035,6 +1084,8 @@ window.GameData = (function () {
     FORMATIONS,
     RANKS,
     ULTIMATES,
-    INITIAL_BONDS
+    INITIAL_BONDS,
+    QUESTS,
+    DYNASTY_PRESETS
   };
 })();

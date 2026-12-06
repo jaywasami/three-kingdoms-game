@@ -14,6 +14,8 @@
   let activeBattle = null;
   let activeDuel = null;
   let toastTimer = null;
+  let autoBattleTimer = null;
+  let autoBattleOn = false;
 
   // ==================== 畫面切換與提示 ====================
   function showScreen(id) {
@@ -550,14 +552,15 @@
 
   function renderTopBar() {
     const season = GameEngine.getSeasonInfo(state.month);
-    document.getElementById('hud-year-month').textContent = `${state.year}年 ${state.month}月`;
+    const eraPrefix = state.imperial ? `${state.imperial.eraName}・` : '';
+    document.getElementById('hud-year-month').textContent = `${eraPrefix}${state.year}年 ${state.month}月`;
     const sEl = document.getElementById('hud-season');
     sEl.textContent = season.name;
     sEl.className = `season-tag ${season.cls}`;
 
     const pf = state.factions[state.playerFaction];
     document.getElementById('hud-faction-flag').style.background = pf.color;
-    document.getElementById('hud-faction-name').textContent = pf.name;
+    document.getElementById('hud-faction-name').textContent = state.imperial ? `👑 ${pf.name}` : pf.name;
     document.getElementById('hud-difficulty-tag').textContent = GameEngine.DIFF_CONFIG[state.difficulty]?.label || '普通';
 
     const myCities = GameEngine.getFactionCities(state, state.playerFaction);
@@ -568,6 +571,22 @@
     document.getElementById('hud-officers').textContent = myOffs.length;
     document.getElementById('hud-troops').textContent = myTroops.toLocaleString();
     document.getElementById('hud-reputation').textContent = pf.reputation;
+
+    // 任務可領獎紅點提示
+    const qStatus = GameEngine.getQuestsStatus(state);
+    const qBadge = document.getElementById('quest-badge');
+    if (qBadge) {
+      qBadge.textContent = qStatus.readyCount;
+      qBadge.classList.toggle('hidden', qStatus.readyCount <= 0);
+    }
+
+    // 稱帝按鈕狀態（達標時金光閃耀提醒登基！）
+    const empBtn = document.getElementById('btn-emperor');
+    if (empBtn) {
+      const emp = GameEngine.canProclaimEmperor(state);
+      empBtn.classList.toggle('emperor-ready', emp.eligible);
+      empBtn.textContent = emp.already ? `👑 ${state.imperial.dynastyName}` : emp.eligible ? '👑 立即稱帝！' : '👑 稱帝';
+    }
   }
 
   function renderSidePanel() {
@@ -1649,6 +1668,11 @@
           <input type="range" id="march-troops" min="500" max="${maxSend}" step="100" value="${defaultSend}" />
         </div>
       </div>
+
+      <div id="march-ally-box" class="form-group hidden">
+        <label>六、🤝 鄰城聯軍夾擊（勾選可由相鄰友城派援軍，獲 +10%～+16% 夾擊加成！）</label>
+        <div id="march-ally-list" class="ally-reinforce-list"></div>
+      </div>
     `;
 
     openModal(`點將出征（出發城：${fromCity.name}）`, html, [
@@ -1677,10 +1701,18 @@
             return;
           }
 
+          const reinforcements = Array.from(document.querySelectorAll('.march-ally-chk:checked')).map(chk => ({
+            cityId: chk.value,
+            troops: parseInt(chk.dataset.troops, 10) || 0,
+            foodCost: parseInt(chk.dataset.food, 10) || 0
+          })).filter(r => r.troops > 0);
+          const allyTroopsSum = reinforcements.reduce((s, r) => s + r.troops, 0);
+
           closeModal();
           SoundFX.drum();
           const mainName = state.officers[pickedIds[0]]?.name || '大軍';
-          showToast(`${mainName} 布下「${GameData.FORMATIONS[selectedFormation].name}」率 ${sendTroops.toLocaleString()} 大軍開赴 ${targetCity.name}！`, 2500);
+          const totalOut = sendTroops + allyTroopsSum;
+          showToast(`${mainName} 布下「${GameData.FORMATIONS[selectedFormation].name}」率 ${totalOut.toLocaleString()} 大軍${reinforcements.length > 0 ? '（含鄰城聯軍！）' : ''}開赴 ${targetCity.name}！`, 2600);
 
           MapView.animateMarch(fromCity, targetCity, state.factions[state.playerFaction].color, `${mainName}軍`, () => {
             const battle = GameEngine.createBattle(state, {
@@ -1691,7 +1723,8 @@
               attackerTroops: sendTroops,
               attackerTroopType: selectedTroopType,
               attackerFormation: selectedFormation,
-              foodCost
+              foodCost,
+              reinforcements
             });
             openBattleScreen(battle);
           });
@@ -1705,6 +1738,39 @@
       return Math.round(troops * 0.25 * winterMul * (hasJixing ? 0.75 : 1.0));
     }
 
+    function refreshAllies() {
+      const targetId = document.getElementById('march-target').value;
+      const targetCity = state.cities[targetId];
+      const box = document.getElementById('march-ally-box');
+      const listEl = document.getElementById('march-ally-list');
+      if (!targetCity || !box || !listEl) return;
+
+      const allyCities = targetCity.adj
+        .map(id => state.cities[id])
+        .filter(c => c && c.id !== fromCityId && c.owner === state.playerFaction && c.troops >= 1200 && c.food >= 200);
+
+      if (allyCities.length === 0) {
+        box.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      box.classList.remove('hidden');
+      listEl.innerHTML = allyCities.map(ac => {
+        const sendT = Math.min(4500, Math.max(500, Math.floor((ac.troops - 600) * 0.45 / 100) * 100));
+        const sendF = Math.min(ac.food, Math.round(sendT * 0.22));
+        return `
+          <label class="ally-reinforce-item">
+            <input type="checkbox" class="march-ally-chk" value="${ac.id}" data-troops="${sendT}" data-food="${sendF}" checked />
+            <div>
+              <strong>🏯 ${ac.name} 派援軍 +${sendT.toLocaleString()} 兵</strong>
+              <span>（耗 ${ac.name} ${sendF.toLocaleString()} 糧・夾擊傷害加成！）</span>
+            </div>
+          </label>
+        `;
+      }).join('');
+    }
+
     function refreshFoodDisplay() {
       const troops = parseInt(document.getElementById('march-troops').value, 10);
       const ids = Array.from(document.querySelectorAll('.march-off-chk:checked')).map(x => x.value);
@@ -1715,7 +1781,7 @@
       const bh = document.getElementById('march-bond-hint');
       if (bh) {
         if (bond) {
-          bh.textContent = `✨ 羈絆發動！【${bond.a.name}】與【${bond.b.name}】（${bond.label}）同場作戰，將觸發 1.55 倍連攜合擊暴擊！`;
+          bh.textContent = `✨ 羈絆發動！【${bond.a.name}】與【${bond.b.name}】（${bond.label}）同場作戰，將觸發連攜合擊暴擊！`;
           bh.classList.remove('hidden');
         } else {
           bh.classList.add('hidden');
@@ -1723,6 +1789,7 @@
       }
     }
 
+    document.getElementById('march-target').addEventListener('change', refreshAllies);
     document.getElementById('march-troops').addEventListener('input', refreshFoodDisplay);
     document.querySelectorAll('.march-off-chk').forEach(chk => {
       chk.addEventListener('change', () => {
@@ -1745,11 +1812,82 @@
         selectedFormation = b.dataset.fm;
       });
     });
+    refreshAllies();
     refreshFoodDisplay();
   }
 
   // ==================== 戰場指令對決介面 ====================
+  function stopAutoBattle() {
+    autoBattleOn = false;
+    if (autoBattleTimer) {
+      clearTimeout(autoBattleTimer);
+      autoBattleTimer = null;
+    }
+    const ab = document.getElementById('btn-battle-auto');
+    if (ab) {
+      ab.textContent = '🤖 自動交戰：關';
+      ab.classList.remove('active');
+    }
+  }
+
+  function scheduleNextAutoStep() {
+    if (!autoBattleOn || !activeBattle || activeBattle.finished) {
+      stopAutoBattle();
+      return;
+    }
+    autoBattleTimer = setTimeout(() => {
+      if (!autoBattleOn || !activeBattle || activeBattle.finished) {
+        stopAutoBattle();
+        return;
+      }
+      const nextCmd = GameEngine.pickAutoPlayerCmd(state, activeBattle);
+      handleBattleCommand(nextCmd, true);
+    }, 620);
+  }
+
+  function toggleAutoBattle() {
+    if (!activeBattle || activeBattle.finished) return;
+    SoundFX.click();
+    if (autoBattleOn) {
+      stopAutoBattle();
+    } else {
+      autoBattleOn = true;
+      const ab = document.getElementById('btn-battle-auto');
+      if (ab) {
+        ab.textContent = '⏸️ 暫停自動交戰';
+        ab.classList.add('active');
+      }
+      scheduleNextAutoStep();
+    }
+  }
+
+  function handleQuickResolveBattle() {
+    if (!activeBattle || activeBattle.finished) return;
+    stopAutoBattle();
+    SoundFX.drum();
+    document.getElementById('battle-fx').textContent = '⚡ 全軍急速決戰！！';
+    GameEngine.autoResolveBattle(state, activeBattle);
+    renderBattleUI();
+    setTimeout(finishBattleFlow, 420);
+  }
+
+  function handleDefenseReinforce() {
+    if (!activeBattle || activeBattle.finished) return;
+    const res = GameEngine.callDefenseReinforcement(state, activeBattle);
+    if (res.ok) {
+      SoundFX.drum();
+      document.getElementById('battle-fx').textContent = '📯 鄰城援軍火速殺到！！';
+      showToast(res.msg, 3500);
+      renderBattleUI();
+      renderAll();
+    } else {
+      SoundFX.click();
+      showToast(res.msg);
+    }
+  }
+
   function openBattleScreen(battle) {
+    stopAutoBattle();
     activeBattle = battle;
     SoundFX.setBgmMode('battle');
     document.getElementById('battle-overlay').classList.remove('hidden');
@@ -1769,7 +1907,8 @@
       ? `攻打 ${toCity.name}`
       : `保衛 ${toCity.name}（敵軍來襲！）`;
     document.getElementById('battle-round').textContent = b.round;
-    document.getElementById('battle-advantage').textContent = match.label;
+    const flankText = (pSide.flankBonus || 1) > 1 ? `・聯軍夾擊 +${Math.round((pSide.flankBonus - 1) * 100)}%` : '';
+    document.getElementById('battle-advantage').textContent = match.label + flankText;
 
     // 左邊永遠顯示「我軍」、右邊顯示「敵軍」，讓非技術玩家一眼秒懂！
     const pFaction = state.factions[pSide.factionId];
@@ -1820,12 +1959,31 @@
     document.querySelector('#btn-battle-ult strong').textContent = ultMeta ? `🐉 ${ultMeta.name}` : '🐉 無雙大絕招';
     document.getElementById('btn-battle-retreat').disabled = !b.isPlayerAttacking || b.finished;
     document.getElementById('battle-status-hint').textContent = rageVal >= 100 ? '🔥 戰意已滿！快點「無雙大絕招」秒殺敵陣！' : b.duelUsed ? '本場已完成單挑' : '可隨時叫陣單挑逆轉士氣！';
+
+    // 更新自動交戰／一鍵速戰／守城急召援軍按鈕狀態
+    const autoBtn = document.getElementById('btn-battle-auto');
+    const fastBtn = document.getElementById('btn-battle-fast');
+    const rfBtn = document.getElementById('btn-battle-reinforce');
+    if (autoBtn) autoBtn.disabled = b.finished;
+    if (fastBtn) fastBtn.disabled = b.finished;
+    if (rfBtn) {
+      const rfInfo = GameEngine.getDefenseReinforceInfo(state, b);
+      if (rfInfo) {
+        rfBtn.classList.remove('hidden');
+        rfBtn.disabled = false;
+        rfBtn.textContent = `📯 急召【${rfInfo.city.name}】+${rfInfo.sendTroops.toLocaleString()}兵`;
+      } else {
+        rfBtn.classList.add('hidden');
+      }
+    }
   }
 
-  function handleBattleCommand(cmd) {
+  function handleBattleCommand(cmd, fromAuto = false) {
     if (!activeBattle || activeBattle.finished) return;
+    if (!fromAuto && autoBattleOn) stopAutoBattle();
 
     if (cmd === 'duel') {
+      stopAutoBattle();
       SoundFX.clash();
       activeDuel = GameEngine.createDuel(activeBattle, state);
       document.getElementById('duel-overlay').classList.remove('hidden');
@@ -1876,7 +2034,10 @@
     }
 
     if (activeBattle.finished) {
-      setTimeout(finishBattleFlow, 550);
+      stopAutoBattle();
+      setTimeout(finishBattleFlow, 520);
+    } else if (autoBattleOn) {
+      scheduleNextAutoStep();
     }
   }
 
@@ -3148,6 +3309,137 @@
   }
 
   // ==================== 綁定全畫面事件 ====================
+  // ==================== 君主目標任務與獎勵視窗 ====================
+  function openQuestsModal() {
+    const { list, readyCount } = GameEngine.getQuestsStatus(state);
+    const claimedCnt = list.filter(x => x.isClaimed).length;
+    const html = `
+      <div class="info-notice" style="margin-bottom:10px;">
+        完成君主霸業目標就能免費領取大量金錢、糧草、精兵與名器寶物！
+        （已完成 <strong>${claimedCnt} / ${list.length}</strong> 項${readyCount > 0 ? `・<strong style="color:#a82820;">目前有 ${readyCount} 項可領獎！</strong>` : ''}）
+      </div>
+      <div class="quest-list">
+        ${list.map(q => {
+          const pct = Math.min(100, Math.round((q.cur / Math.max(1, q.target)) * 100));
+          return `
+            <div class="quest-card ${q.canClaim ? 'ready' : q.isClaimed ? 'done' : ''}">
+              <div class="quest-card-info">
+                <div class="quest-card-title">${q.icon} ${q.title} <span class="quest-prog-text">${q.cur} / ${q.target}</span></div>
+                <div class="quest-card-desc">${q.desc}</div>
+                <div class="quest-reward-line">🎁 獎勵：<strong>${q.rewardText}</strong></div>
+                <div class="quest-bar-track"><div class="quest-bar-fill" style="width:${pct}%"></div></div>
+              </div>
+              <button type="button" class="${q.canClaim ? 'btn-primary quest-claim-btn' : 'btn-outline quest-claim-btn'}" data-claim-q="${q.id}" ${q.canClaim ? '' : 'disabled'}>
+                ${q.isClaimed ? '✓ 已領取' : q.canClaim ? '🎁 領取獎勵' : '進行中'}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+    openModal('🎯 君主霸業目標', html, [{ text: '關閉', cls: 'btn-secondary', onClick: closeModal }], { wide: true });
+
+    document.querySelectorAll('[data-claim-q]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const res = GameEngine.claimQuestReward(state, btn.dataset.claimQ);
+        if (res.ok) SoundFX.recruit();
+        showToast(res.msg, 4500);
+        renderAll();
+        openQuestsModal();
+      });
+    });
+  }
+
+  // ==================== 稱帝建國與自訂國號視窗 ====================
+  function openEmperorModal() {
+    const chk = GameEngine.canProclaimEmperor(state);
+    if (chk.already) {
+      const imp = state.imperial;
+      const html = `
+        <div class="emperor-crowned-box">
+          <div style="font-size:38px;margin-bottom:6px;">👑</div>
+          <h3 style="color:#8a4a06;margin:0 0 6px;">大業已成・【${imp.dynastyName}】帝國</h3>
+          <p style="margin:0 0 10px;color:#5a4632;">年號：<strong>${imp.eraName}</strong>（於 ${imp.startYear}年${imp.startMonth}月 登基稱帝）</p>
+          <div class="info-notice" style="text-align:left;">
+            <strong>✨ 皇帝天命永久加成生效中：</strong><br/>
+            ・全國所有城池每月稅金與糧食收成 <strong>+15%</strong><br/>
+            ・登庸招攬名將、外交結盟與勸降成功率 <strong>+10%</strong>
+          </div>
+        </div>
+      `;
+      openModal(`👑 ${imp.dynastyName}皇朝`, html, [{ text: '威儀天下！', cls: 'btn-primary', onClick: closeModal }]);
+      return;
+    }
+
+    const presets = GameData.DYNASTY_PRESETS || [];
+    const html = `
+      <div class="emperor-banner">
+        <div style="font-size:32px;">👑</div>
+        <div>
+          <strong>築壇祭天・登基稱帝建國！</strong>
+          <div style="font-size:14px;color:#5a4632;margin-top:2px;">
+            擁有 <strong>${chk.reqCities} 座城池</strong>（目前 ${chk.cities}/${chk.reqCities}）且名聲達 <strong>${chk.reqRep}</strong>（目前 ${chk.rep}/${chk.reqRep}）即可稱帝改國號！
+          </div>
+        </div>
+      </div>
+
+      <div class="info-notice" style="margin-bottom:12px;">
+        <strong>✨ 稱帝建國豪華加成：</strong><br/>
+        1. 立刻自訂專屬<strong>國號</strong>與<strong>年號</strong>，名留青史！<br/>
+        2. 舉國歡騰：每座自家城池立刻獲賜 <strong>+400 金、+800 糧、士氣 +20</strong>，名聲 +30！<br/>
+        3. 永久天命：全國稅糧收入永久 <strong>+15%</strong>、招攬與外交成功率 <strong>+10%</strong>！
+      </div>
+
+      <div class="form-group">
+        <label>快速挑選經典國號：</label>
+        <div class="dynasty-preset-grid">
+          ${presets.map(p => `
+            <button type="button" class="dynasty-pill" data-dyn="${p.name}" data-era="${p.era}">${p.name}（${p.era}）</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="stat-slider-grid">
+        <div class="form-group" style="margin:0;">
+          <label>自訂國號（最多 4 字）</label>
+          <input type="text" id="emp-dynasty" class="form-input" maxlength="4" value="大漢" placeholder="例如：大明、大唐" />
+        </div>
+        <div class="form-group" style="margin:0;">
+          <label>自訂年號（最多 4 字）</label>
+          <input type="text" id="emp-era" class="form-input" maxlength="4" value="興漢" placeholder="例如：洪武、貞觀" />
+        </div>
+      </div>
+    `;
+
+    openModal('👑 稱帝建國大典', html, [
+      { text: '再等等', cls: 'btn-outline', onClick: closeModal },
+      {
+        text: chk.eligible ? '👑 築壇登基稱帝！' : `尚未達標（需 ${chk.reqCities}城 / 名聲${chk.reqRep}）`,
+        cls: 'btn-primary',
+        disabled: !chk.eligible,
+        onClick: () => {
+          const dyn = document.getElementById('emp-dynasty').value;
+          const era = document.getElementById('emp-era').value;
+          const res = GameEngine.proclaimEmperor(state, dyn, era);
+          if (res.ok) SoundFX.victory();
+          showToast(res.msg, 5500);
+          closeModal();
+          renderAll();
+        }
+      }
+    ]);
+
+    document.querySelectorAll('.dynasty-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        document.getElementById('emp-dynasty').value = btn.dataset.dyn;
+        document.getElementById('emp-era').value = btn.dataset.era;
+        document.querySelectorAll('.dynasty-pill').forEach(x => x.classList.remove('selected'));
+        btn.classList.add('selected');
+      });
+    });
+  }
+
   function bindEvents() {
     document.getElementById('btn-new-game').addEventListener('click', () => {
       SoundFX.click();
@@ -3213,6 +3505,8 @@
       SoundFX.click();
       openGrainTradeModal(state.cities[selectedCityId]);
     });
+    document.getElementById('btn-quests').addEventListener('click', () => { SoundFX.click(); openQuestsModal(); });
+    document.getElementById('btn-emperor').addEventListener('click', () => { SoundFX.click(); openEmperorModal(); });
 
     document.getElementById('btn-treasury').addEventListener('click', () => { SoundFX.click(); openTreasuryModal(); });
     document.getElementById('btn-rankings').addEventListener('click', () => { SoundFX.click(); openRankingsModal('factions'); });
@@ -3319,6 +3613,9 @@
     });
 
     // 戰場指令與單挑招式按鈕
+    document.getElementById('btn-battle-auto').addEventListener('click', toggleAutoBattle);
+    document.getElementById('btn-battle-fast').addEventListener('click', handleQuickResolveBattle);
+    document.getElementById('btn-battle-reinforce').addEventListener('click', handleDefenseReinforce);
     document.querySelectorAll('#battle-commands .cmd-btn').forEach(btn => {
       btn.addEventListener('click', () => handleBattleCommand(btn.dataset.cmd));
     });

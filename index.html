@@ -123,6 +123,8 @@
       <div class="top-actions">
         <button id="btn-auto-domestic-all" class="btn-tool" title="幫所有自家城池自動安排本回合內政">⚡ 一鍵內政</button>
         <button id="btn-top-grain-trade" class="btn-tool btn-tool-grain" title="隨時買進或賣出糧食">⚖️ 買賣糧食</button>
+        <button id="btn-quests" class="btn-tool btn-tool-quest" title="查看君主目標與領取獎勵">🎯 任務<span id="quest-badge" class="nav-badge hidden">0</span></button>
+        <button id="btn-emperor" class="btn-tool btn-tool-emperor" title="稱帝建國與自訂國號">👑 稱帝</button>
         <button id="btn-treasury" class="btn-tool">💎 寶庫</button>
         <button id="btn-rankings" class="btn-tool">🏆 英雄榜</button>
         <button id="btn-diplomacy" class="btn-tool">🤝 外交</button>
@@ -303,6 +305,13 @@
 
       <!-- 戰報記錄區 -->
       <div id="battle-log" class="battle-log"></div>
+
+      <!-- 快捷作戰列：自動交戰、一鍵速戰、守城急召援軍 -->
+      <div class="battle-quick-bar" id="battle-quick-bar">
+        <button type="button" id="btn-battle-auto" class="bq-btn bq-auto">🤖 自動交戰：關</button>
+        <button type="button" id="btn-battle-fast" class="bq-btn bq-fast">⚡ 一鍵速戰</button>
+        <button type="button" id="btn-battle-reinforce" class="bq-btn bq-reinforce hidden">📯 急召援軍</button>
+      </div>
 
       <!-- 戰場指令區 -->
       <div id="battle-commands" class="battle-commands">
