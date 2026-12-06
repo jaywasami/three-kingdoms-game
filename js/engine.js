@@ -1,0 +1,1766 @@
+/* ==========================================================================
+   三國志：群雄霸業 — 核心遊戲引擎
+   負責：開局初始化、內政委任、人事登庸、計謀外交、戰場對決、單挑、電腦 AI、存讀檔
+   ========================================================================== */
+
+window.GameEngine = (function () {
+  const SAVE_AUTO_KEY = 'tk_autosave_v1';
+  const SAVE_SLOT_PREFIX = 'tk_slot_v1_';
+  const CUSTOM_KEY = 'tk_custom_officer_v1';
+
+  const DIFF_CONFIG = {
+    easy:   { label: '簡單', playerResMul: 1.45, aiResMul: 0.85, aiAggression: 0.28, playerDmgMul: 1.15 },
+    normal: { label: '普通', playerResMul: 1.0,  aiResMul: 1.0,  aiAggression: 0.45, playerDmgMul: 1.0  },
+    hard:   { label: '困難', playerResMul: 0.85, aiResMul: 1.28, aiAggression: 0.65, playerDmgMul: 0.92 }
+  };
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function getSeasonInfo(month) {
+    if (month >= 3 && month <= 5)  return { name: '春', cls: 'season-spring' };
+    if (month >= 6 && month <= 8)  return { name: '夏', cls: 'season-summer' };
+    if (month >= 9 && month <= 11) return { name: '秋', cls: 'season-autumn' };
+    return { name: '冬', cls: 'season-winter' };
+  }
+
+  // ==================== 自創武將讀寫 ====================
+  function getSavedCustomOfficer() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveCustomOfficer(cfg) {
+    try {
+      if (!cfg) localStorage.removeItem(CUSTOM_KEY);
+      else localStorage.setItem(CUSTOM_KEY, JSON.stringify(cfg));
+    } catch (e) {}
+  }
+
+  // ==================== 建立新遊戲狀態 ====================
+  function createNewGame(scenarioId, playerFactionId, difficulty, customCfg) {
+    const scenario = GameData.SCENARIOS.find(s => s.id === scenarioId) || GameData.SCENARIOS[0];
+    const diff = DIFF_CONFIG[difficulty] || DIFF_CONFIG.normal;
+
+    const factions = {};
+    scenario.factions.forEach(fid => {
+      const meta = GameData.FACTIONS_META[fid];
+      factions[fid] = {
+        id: fid,
+        name: meta.name,
+        leaderId: meta.leaderId,
+        color: meta.color,
+        reputation: 55
+      };
+    });
+
+    // 建立 20 座城池狀態
+    const cities = {};
+    GameData.CITIES.forEach(meta => {
+      const owner = scenario.cityOwners[meta.id];
+      const isPlayerOwner = owner === playerFactionId;
+      const tierMul = meta.tier === '大城' ? 1.35 : meta.tier === '中城' ? 1.0 : 0.78;
+      const baseTroops = Math.round(3800 * tierMul);
+      const baseGold = Math.round(1100 * tierMul);
+      const baseFood = Math.round(2800 * tierMul);
+      cities[meta.id] = {
+        ...meta,
+        owner,
+        gold: baseGold,
+        food: baseFood,
+        troops: baseTroops,
+        morale: 78,
+        agri: Math.round(62 * tierMul),
+        comm: Math.round(60 * tierMul),
+        defense: Math.round(58 * tierMul),
+        delegated: false,
+        governorId: null,
+        policy: 'manual' // manual | domestic | military | balanced
+      };
+    });
+
+    // 建立 66 位名將狀態
+    const officers = {};
+    GameData.OFFICERS.forEach(o => {
+      officers[o.id] = {
+        ...o,
+        factionId: null,
+        cityId: null,
+        loyalty: 88,
+        acted: false,
+        merit: 0
+      };
+    });
+
+    Object.entries(scenario.officersAssign).forEach(([cityId, ids]) => {
+      const owner = cities[cityId].owner;
+      ids.forEach(oid => {
+        if (officers[oid]) {
+          officers[oid].factionId = owner;
+          officers[oid].cityId = cityId;
+          officers[oid].loyalty = factions[owner]?.leaderId === oid ? 100 : randInt(82, 96);
+        }
+      });
+    });
+
+    Object.entries(scenario.freeOfficers || {}).forEach(([cityId, ids]) => {
+      ids.forEach(oid => {
+        if (officers[oid] && !officers[oid].factionId) {
+          officers[oid].factionId = null;
+          officers[oid].cityId = cityId;
+          officers[oid].loyalty = 75;
+        }
+      });
+    });
+
+    // 處理自創武將／自創勢力
+    let finalPlayerFaction = playerFactionId;
+    if (customCfg && customCfg.enabled) {
+      const cOff = {
+        id: 'custom_hero',
+        name: customCfg.name || '無名豪傑',
+        lea: customCfg.lea,
+        war: customCfg.war,
+        int: customCfg.int,
+        pol: customCfg.pol,
+        cha: customCfg.cha,
+        troop: customCfg.troop || 'cavalry',
+        skill: customCfg.skill || 'shenjiang',
+        bio: '橫空出世的亂世奇傑，志在平定九州、一統天下！',
+        factionId: null,
+        cityId: null,
+        loyalty: 100,
+        acted: false,
+        merit: 0
+      };
+      officers[cOff.id] = cOff;
+
+      if (customCfg.mode === 'new_faction') {
+        const fid = 'custom_faction';
+        const startCityId = customCfg.startCityId && cities[customCfg.startCityId] ? customCfg.startCityId : 'shouchun';
+        factions[fid] = {
+          id: fid,
+          name: customCfg.factionName || `${cOff.name}軍`,
+          leaderId: cOff.id,
+          color: customCfg.color || '#a82820',
+          reputation: 65
+        };
+        // 把該城原有駐將安全轉移到原勢力的其他城池，避免原勢力空虛
+        const oldOwner = cities[startCityId].owner;
+        const fallbackCity = Object.values(cities).find(c => c.owner === oldOwner && c.id !== startCityId);
+        Object.values(officers).forEach(o => {
+          if (o.cityId === startCityId && o.factionId === oldOwner) {
+            if (fallbackCity) o.cityId = fallbackCity.id;
+            else o.factionId = null;
+          }
+        });
+        cities[startCityId].owner = fid;
+        cities[startCityId].troops = 5600;
+        cities[startCityId].gold = 1800;
+        cities[startCityId].food = 4200;
+        cities[startCityId].morale = 86;
+
+        cOff.factionId = fid;
+        cOff.cityId = startCityId;
+
+        // 貼心贈送兩名忠誠副手，開局即可順暢分派內政與出征
+        officers.custom_aide1 = {
+          id: 'custom_aide1', name: '周倉', lea: 76, war: 84, int: 54, pol: 50, cha: 72,
+          troop: 'infantry', skill: 'huchi', bio: '忠心耿耿的猛將副手，願隨主公征戰天下。',
+          factionId: fid, cityId: startCityId, loyalty: 100, acted: false, merit: 0
+        };
+        officers.custom_aide2 = {
+          id: 'custom_aide2', name: '簡雍', lea: 62, war: 45, int: 82, pol: 85, cha: 84,
+          troop: 'archer', skill: 'renzheng', bio: '能言善道的開國幕僚，擅長內政與外交。',
+          factionId: fid, cityId: startCityId, loyalty: 100, acted: false, merit: 0
+        };
+
+        finalPlayerFaction = fid;
+      } else {
+        // 加入所選現有勢力
+        const cap = Object.values(cities).find(c => c.owner === playerFactionId);
+        if (cap) {
+          cOff.factionId = playerFactionId;
+          cOff.cityId = cap.id;
+        }
+      }
+    }
+
+    // 套用難度資源倍率
+    Object.values(cities).forEach(c => {
+      const mul = c.owner === finalPlayerFaction ? diff.playerResMul : diff.aiResMul;
+      c.gold = Math.round(c.gold * mul);
+      c.food = Math.round(c.food * mul);
+      c.troops = Math.round(c.troops * mul);
+    });
+
+    // 初始同盟
+    const alliances = [];
+    (scenario.alliances || []).forEach(([a, b, turns]) => {
+      if (factions[a] && factions[b]) {
+        alliances.push({ a, b, turns });
+      }
+    });
+
+    const state = {
+      scenarioId: scenario.id,
+      scenarioName: scenario.name,
+      difficulty,
+      year: scenario.year,
+      month: scenario.month,
+      startYear: scenario.year,
+      turn: 1,
+      playerFaction: finalPlayerFaction,
+      factions,
+      cities,
+      officers,
+      treasures: initTreasuresState(officers),
+      alliances,
+      triggeredEvents: [],
+      chronicle: [
+        { date: `${scenario.year}年${scenario.month}月`, text: `【群雄並起】${factions[finalPlayerFaction].name} 整軍經武，正式踏上統一天下之路！` }
+      ],
+      stats: {
+        battlesWon: 0,
+        battlesLost: 0,
+        duelsWon: 0,
+        citiesCaptured: 0
+      },
+      status: 'playing' // playing | victory | defeat
+    };
+
+    return state;
+  }
+
+  // ==================== 查詢工具函式 ====================
+  function initTreasuresState(officers) {
+    const map = {};
+    (GameData.TREASURES || []).forEach(t => {
+      const holder = t.initOwner && officers[t.initOwner] ? officers[t.initOwner] : null;
+      map[t.id] = {
+        id: t.id,
+        holderId: holder ? holder.id : null,
+        ownerFaction: holder ? holder.factionId : null
+      };
+    });
+    return map;
+  }
+
+  function ensureTreasures(state) {
+    if (!state.treasures) {
+      state.treasures = initTreasuresState(state.officers);
+    }
+    return state.treasures;
+  }
+
+  function getOfficerTreasures(state, officerId) {
+    const tr = ensureTreasures(state);
+    return (GameData.TREASURES || []).filter(meta => tr[meta.id]?.holderId === officerId);
+  }
+
+  function getFactionTreasures(state, factionId) {
+    const tr = ensureTreasures(state);
+    return (GameData.TREASURES || []).map(meta => {
+      const st = tr[meta.id];
+      if (!st) return null;
+      const holder = st.holderId ? state.officers[st.holderId] : null;
+      const effOwner = holder ? holder.factionId : st.ownerFaction;
+      if (effOwner !== factionId) return null;
+      return { ...meta, holderId: holder ? holder.id : null, holderName: holder ? holder.name : null };
+    }).filter(Boolean);
+  }
+
+  function getEffectiveStats(state, off) {
+    if (!off) return { lea: 60, war: 60, int: 55, pol: 50, cha: 50, bonus: { lea: 0, war: 0, int: 0, pol: 0, cha: 0 }, items: [] };
+    const items = state ? getOfficerTreasures(state, off.id) : [];
+    const bonus = { lea: 0, war: 0, int: 0, pol: 0, cha: 0 };
+    items.forEach(it => {
+      Object.entries(it.bonuses || {}).forEach(([k, v]) => {
+        if (k in bonus) bonus[k] += v;
+      });
+    });
+    return {
+      lea: Math.min(115, off.lea + bonus.lea),
+      war: Math.min(115, off.war + bonus.war),
+      int: Math.min(115, off.int + bonus.int),
+      pol: Math.min(115, off.pol + bonus.pol),
+      cha: Math.min(115, off.cha + bonus.cha),
+      bonus,
+      items
+    };
+  }
+
+  function equipTreasure(state, treasureId, officerId) {
+    const tr = ensureTreasures(state);
+    const meta = (GameData.TREASURES || []).find(t => t.id === treasureId);
+    const off = state.officers[officerId];
+    if (!meta || !off || !tr[treasureId]) return { ok: false, msg: '找不到寶物或武將。' };
+
+    // 同類別寶物若該武將已裝備，自動先卸下回國庫
+    (GameData.TREASURES || []).forEach(other => {
+      if (other.cat === meta.cat && tr[other.id]?.holderId === officerId) {
+        tr[other.id].holderId = null;
+        tr[other.id].ownerFaction = off.factionId;
+      }
+    });
+
+    tr[treasureId].holderId = officerId;
+    tr[treasureId].ownerFaction = off.factionId;
+    off.loyalty = clamp(off.loyalty + 10, 0, 100);
+    return { ok: true, msg: `已將【${meta.name}】賞賜並裝備予 ${off.name}（能力提升且忠誠 +10）！` };
+  }
+
+  function unequipTreasure(state, treasureId) {
+    const tr = ensureTreasures(state);
+    const meta = (GameData.TREASURES || []).find(t => t.id === treasureId);
+    if (!meta || !tr[treasureId]) return { ok: false, msg: '找不到寶物。' };
+    tr[treasureId].holderId = null;
+    tr[treasureId].ownerFaction = state.playerFaction;
+    return { ok: true, msg: `已將【${meta.name}】收回國庫寶庫中。` };
+  }
+
+  function formatTreasureBonusText(bonuses) {
+    const map = { lea: '統', war: '武', int: '智', pol: '政', cha: '魅' };
+    return Object.entries(bonuses || {}).map(([k, v]) => `${map[k]}+${v}`).join(' ');
+  }
+
+  function getFactionCities(state, factionId) {
+    return Object.values(state.cities).filter(c => c.owner === factionId);
+  }
+
+  function getCapital(state, factionId) {
+    const list = getFactionCities(state, factionId);
+    if (list.length === 0) return null;
+    const leaderId = state.factions[factionId]?.leaderId;
+    const leaderCity = leaderId && state.officers[leaderId]?.cityId;
+    return list.find(c => c.id === leaderCity) || list[0];
+  }
+
+  function getCityOfficers(state, cityId) {
+    const city = state.cities[cityId];
+    if (!city) return [];
+    return Object.values(state.officers).filter(o => o.cityId === cityId && o.factionId === city.owner);
+  }
+
+  function getReadyOfficers(state, cityId) {
+    return getCityOfficers(state, cityId).filter(o => !o.acted);
+  }
+
+  function getFreeOfficersInCity(state, cityId) {
+    return Object.values(state.officers).filter(o => o.cityId === cityId && o.factionId === null);
+  }
+
+  function getFactionOfficers(state, factionId) {
+    return Object.values(state.officers).filter(o => o.factionId === factionId);
+  }
+
+  function getEnemyNeighborCities(state, factionId) {
+    const own = getFactionCities(state, factionId);
+    const ids = new Set();
+    own.forEach(c => {
+      c.adj.forEach(nid => {
+        const nc = state.cities[nid];
+        if (nc && nc.owner !== factionId && !isAllied(state, factionId, nc.owner)) {
+          ids.add(nid);
+        }
+      });
+    });
+    return Array.from(ids).map(id => state.cities[id]);
+  }
+
+  function isAllied(state, f1, f2) {
+    if (!f1 || !f2 || f1 === f2) return false;
+    return state.alliances.some(al => (al.a === f1 && al.b === f2) || (al.a === f2 && al.b === f1));
+  }
+
+  function getAllianceTurns(state, f1, f2) {
+    const al = state.alliances.find(x => (x.a === f1 && x.b === f2) || (x.a === f2 && x.b === f1));
+    return al ? al.turns : 0;
+  }
+
+  function addChronicle(state, text) {
+    state.chronicle.unshift({
+      date: `${state.year}年${state.month}月`,
+      text
+    });
+    if (state.chronicle.length > 80) state.chronicle.pop();
+  }
+
+  // ==================== 太守任命與治理方針 ====================
+  const POLICIES = {
+    manual:   { id: 'manual',   name: '手動管理', short: '',   icon: '✋', desc: '每回合由主公親自下達所有指令，不自動執行內政。' },
+    domestic: { id: 'domestic', name: '重內政',   short: '農', icon: '🌾', desc: '優先開墾農田、發展商業與修築城防，把後方養得富足多糧。' },
+    military: { id: 'military', name: '重軍事',   short: '軍', icon: '⚔️', desc: '優先訓練士氣、大量徵募士兵與加固城防，打造前線精銳大軍。' },
+    balanced: { id: 'balanced', name: '均衡發展', short: '衡', icon: '⚖️', desc: '兼顧農商收益、城防與基本兵力士氣，穩健全面發展。' }
+  };
+
+  function getCityGovernor(state, cityId) {
+    const city = state.cities[cityId];
+    if (!city) return null;
+    if (city.governorId) {
+      const gov = state.officers[city.governorId];
+      if (gov && gov.cityId === cityId && gov.factionId === city.owner) {
+        return gov;
+      }
+      // 太守若已調走或戰敗離城，清除失效指派
+      city.governorId = null;
+    }
+    return null;
+  }
+
+  function calcGovernorBonus(gov) {
+    if (!gov) return { domMul: 1.0, milMul: 1.0, domPct: 0, milPct: 0 };
+    const domExtra = Math.max(0, (gov.pol - 50) * 0.0065) + (gov.skill === 'renzheng' ? 0.15 : 0);
+    const milExtra = Math.max(0, ((gov.lea + gov.cha) / 2 - 50) * 0.0065) + (gov.skill === 'tiebi' || gov.skill === 'bawang' ? 0.12 : 0);
+    return {
+      domMul: 1 + domExtra,
+      milMul: 1 + milExtra,
+      domPct: Math.round(domExtra * 100),
+      milPct: Math.round(milExtra * 100)
+    };
+  }
+
+  function setCityGovernance(state, cityId, governorId, policy) {
+    const city = state.cities[cityId];
+    if (!city || city.owner !== state.playerFaction) return { ok: false, msg: '無法設定非我方城池。' };
+    const validPolicy = POLICIES[policy] ? policy : 'manual';
+    city.policy = validPolicy;
+    city.delegated = validPolicy !== 'manual';
+
+    if (validPolicy === 'manual') {
+      city.governorId = governorId || city.governorId || null;
+      return { ok: true, msg: `${city.name} 已切換為「手動管理」。` };
+    }
+
+    const offs = getCityOfficers(state, cityId);
+    let chosenGov = offs.find(o => o.id === governorId);
+    if (!chosenGov && offs.length > 0) {
+      chosenGov = [...offs].sort((a, b) => (b.pol + b.lea + b.cha) - (a.pol + a.lea + a.cha))[0];
+    }
+    city.governorId = chosenGov ? chosenGov.id : null;
+    const polInfo = POLICIES[validPolicy];
+    if (chosenGov) {
+      const bonus = calcGovernorBonus(chosenGov);
+      return {
+        ok: true,
+        msg: `已任命【${chosenGov.name}】出任 ${city.name} 太守，方針：【${polInfo.name}】（內政 +${bonus.domPct}%／軍事 +${bonus.milPct}%）！`
+      };
+    }
+    return { ok: true, msg: `${city.name} 已設為「${polInfo.name}」（目前城中無駐將，調入武將後將自動執行）。` };
+  }
+
+  // ==================== 內政指令 ====================
+  function doDomestic(state, cityId, officerId, type, govBonusOverride = null) {
+    const city = state.cities[cityId];
+    const off = state.officers[officerId];
+    if (!city || !off || off.acted || city.owner !== off.factionId) {
+      return { ok: false, msg: '該武將本回合已行動或無法執行指令。' };
+    }
+    const skillMul = off.skill === 'renzheng' ? 1.3 : 1.0;
+    const gBonus = govBonusOverride || { domMul: 1.0, milMul: 1.0 };
+
+    if (type === 'farm') {
+      if (city.gold < 120) return { ok: false, msg: '城中金錢不足（需要 120 金）。' };
+      city.gold -= 120;
+      const gain = Math.round((8 + off.pol * 0.14) * skillMul * gBonus.domMul);
+      city.agri = clamp(city.agri + gain, 0, 200);
+      off.acted = true; off.merit += 10;
+      return { ok: true, msg: `${off.name} 督導開墾，${city.name} 農業提升 +${gain}（目前 ${city.agri}）！` };
+    }
+    if (type === 'commerce') {
+      if (city.gold < 120) return { ok: false, msg: '城中金錢不足（需要 120 金）。' };
+      city.gold -= 120;
+      const gain = Math.round((8 + off.pol * 0.14) * skillMul * gBonus.domMul);
+      city.comm = clamp(city.comm + gain, 0, 200);
+      off.acted = true; off.merit += 10;
+      return { ok: true, msg: `${off.name} 振興商旅，${city.name} 商業提升 +${gain}（目前 ${city.comm}）！` };
+    }
+    if (type === 'defense') {
+      if (city.gold < 150) return { ok: false, msg: '城中金錢不足（需要 150 金）。' };
+      city.gold -= 150;
+      const gain = Math.round((7 + (off.pol * 0.08 + off.lea * 0.07)) * (off.skill === 'tiebi' ? 1.35 : 1.0) * gBonus.domMul);
+      city.defense = clamp(city.defense + gain, 0, 200);
+      off.acted = true; off.merit += 10;
+      return { ok: true, msg: `${off.name} 加固城牆，${city.name} 城防提升 +${gain}（目前 ${city.defense}）！` };
+    }
+    if (type === 'draft') {
+      if (city.gold < 220 || city.food < 300) return { ok: false, msg: '資源不足（徵兵需要 220 金、300 糧）。' };
+      city.gold -= 220;
+      city.food -= 300;
+      const gain = Math.round((650 + off.cha * 9 + off.lea * 4) * skillMul * gBonus.milMul);
+      city.troops += gain;
+      city.morale = clamp(city.morale - 4, 25, 100);
+      off.acted = true; off.merit += 12;
+      return { ok: true, msg: `${off.name} 廣募壯丁，${city.name} 新增士兵 +${gain.toLocaleString()} 人！` };
+    }
+    if (type === 'train') {
+      if (city.food < 120) return { ok: false, msg: '糧草不足（訓練需要 120 糧）。' };
+      city.food -= 120;
+      const gain = Math.round((9 + off.lea * 0.12 + off.war * 0.06) * gBonus.milMul);
+      city.morale = clamp(city.morale + gain, 0, 100);
+      off.acted = true; off.merit += 10;
+      return { ok: true, msg: `${off.name} 嚴格操練三軍，${city.name} 士氣提升 +${gain}（目前 ${city.morale}）！` };
+    }
+    return { ok: false, msg: '未知的內政指令。' };
+  }
+
+  // 單城自動治理（依太守能力加成＋指定方針：重內政／重軍事／均衡發展）
+  function autoDomesticCity(state, cityId, forcePolicy = null) {
+    const city = state.cities[cityId];
+    if (!city) return { count: 0, summary: '' };
+    const ready = getReadyOfficers(state, cityId);
+    if (ready.length === 0) return { count: 0, summary: `${city.name} 目前無可行動武將。` };
+
+    const gov = getCityGovernor(state, cityId);
+    const gBonus = calcGovernorBonus(gov);
+    const policy = forcePolicy || (city.policy && city.policy !== 'manual' ? city.policy : 'balanced');
+
+    // 讓各武將依專長排序執行最適合的事務
+    let done = 0;
+    ready.forEach(off => {
+      let chosen = null;
+      if (policy === 'domestic') {
+        // 🌾 重內政：全力種田、發展商業、修城防，只在兵力過低時補少許兵
+        if (city.agri < 170 && city.gold >= 120 && city.agri <= city.comm + 5) chosen = 'farm';
+        else if (city.comm < 170 && city.gold >= 120) chosen = 'commerce';
+        else if (city.defense < 150 && city.gold >= 150) chosen = 'defense';
+        else if (city.troops < 3000 && city.gold >= 220 && city.food >= 400) chosen = 'draft';
+        else if (city.morale < 85 && city.food >= 120) chosen = 'train';
+      } else if (policy === 'military') {
+        // ⚔️ 重軍事：優先拉滿士氣與瘋狂徵兵、再補城防
+        if (city.morale < 88 && city.food >= 120) chosen = 'train';
+        else if (city.gold >= 220 && city.food >= 420) chosen = 'draft';
+        else if (city.defense < 160 && city.gold >= 150) chosen = 'defense';
+        else if (city.morale < 98 && city.food >= 120) chosen = 'train';
+        else if (city.agri < 120 && city.gold >= 120) chosen = 'farm';
+      } else {
+        // ⚖️ 均衡發展：士氣→基本兵力→農商→城防→持續擴軍
+        if (city.morale < 82 && city.food >= 120) chosen = 'train';
+        else if (city.troops < 5800 && city.gold >= 240 && city.food >= 480) chosen = 'draft';
+        else if (city.agri < 125 && city.gold >= 130 && city.agri <= city.comm) chosen = 'farm';
+        else if (city.comm < 125 && city.gold >= 130) chosen = 'commerce';
+        else if (city.defense < 120 && city.gold >= 160) chosen = 'defense';
+        else if (city.gold >= 220 && city.food >= 380) chosen = 'draft';
+        else if (city.morale < 96 && city.food >= 120) chosen = 'train';
+      }
+
+      if (chosen) {
+        const res = doDomestic(state, cityId, off.id, chosen, gBonus);
+        if (res.ok) done++;
+      }
+    });
+
+    const pName = POLICIES[policy]?.name || '均衡發展';
+    const govText = gov ? `太守${gov.name}` : '城中諸將';
+    return {
+      count: done,
+      summary: done > 0 ? `${city.name}（${govText}・${pName}）完成 ${done} 項治理` : `${city.name} 資源暫不足或已達高峰`
+    };
+  }
+
+  function autoDomesticAll(state, factionId) {
+    const cities = getFactionCities(state, factionId);
+    let total = 0;
+    const details = [];
+    cities.forEach(c => {
+      const r = autoDomesticCity(state, c.id);
+      total += r.count;
+      if (r.count > 0) details.push(r.summary);
+    });
+    return { total, msg: total > 0 ? `一鍵內政完成：共執行 ${total} 項建設（${details.slice(0, 3).join('、')}${details.length > 3 ? '…' : ''}）` : '目前沒有閒置武將或資源可執行自動內政。' };
+  }
+
+  // ==================== 人事指令 ====================
+  function doSearch(state, cityId, officerId) {
+    const city = state.cities[cityId];
+    const off = state.officers[officerId];
+    if (!city || !off || off.acted) return { ok: false, msg: '武將無法行動。' };
+    if (city.gold < 100) return { ok: false, msg: '探索需要 100 金作為盤纏。' };
+    city.gold -= 100;
+    off.acted = true;
+
+    // 優先搜尋本城在野名將，其次搜尋鄰近在野名將
+    const localFree = getFreeOfficersInCity(state, cityId);
+    const anyFree = localFree.length > 0
+      ? localFree
+      : Object.values(state.officers).filter(o => o.factionId === null && city.adj.includes(o.cityId));
+
+    const chance = clamp(0.35 + (off.cha + off.int) / 340, 0.4, 0.88);
+    if (anyFree.length > 0 && Math.random() < chance) {
+      const found = anyFree[Math.floor(Math.random() * anyFree.length)];
+      // 自動嘗試當場說服登庸
+      const recruitChance = clamp(0.45 + (off.cha - 50) * 0.008 + (off.skill === 'renzheng' || off.skill === 'meiren' ? 0.25 : 0), 0.35, 0.95);
+      if (Math.random() < recruitChance) {
+        found.factionId = city.owner;
+        found.cityId = cityId;
+        found.loyalty = 90;
+        off.merit += 25;
+        addChronicle(state, `【延攬英才】${state.factions[city.owner].name} 麾下 ${off.name} 在 ${city.name} 尋獲並成功登庸名將【${found.name}】！`);
+        return { ok: true, foundOfficer: found, recruited: true, msg: `大喜！${off.name} 尋獲隱居名將【${found.name}】（統${found.lea}/武${found.war}/智${found.int}），並成功請入麾下！` };
+      } else {
+        found.cityId = cityId; // 移至本城方便玩家再次登庸
+        return { ok: true, foundOfficer: found, recruited: false, msg: `${off.name} 發現隱士【${found.name}】正居於 ${city.name} 城郊，但對方尚在觀望，下回合可派高魅力武將再行登庸！` };
+      }
+    }
+
+    // 若未遇在野名將，有機會尋獲九州失落的稀世名寶！
+    const tr = ensureTreasures(state);
+    const hiddenTreasures = (GameData.TREASURES || []).filter(t => !tr[t.id].holderId && !tr[t.id].ownerFaction);
+    if (hiddenTreasures.length > 0 && Math.random() < 0.36) {
+      const pickedT = hiddenTreasures[Math.floor(Math.random() * hiddenTreasures.length)];
+      tr[pickedT.id].ownerFaction = city.owner;
+      tr[pickedT.id].holderId = null;
+      off.merit += 20;
+      addChronicle(state, `【天降名器】${state.factions[city.owner].name} 麾下 ${off.name} 在 ${city.name} 尋獲稀世寶物【${pickedT.name}】！`);
+      return { ok: true, foundTreasure: pickedT, msg: `大喜！${off.name} 尋獲稀世寶物【${pickedT.icon}${pickedT.name}】（${formatTreasureBonusText(pickedT.bonuses)}），已收入「💎 寶庫」可立即賞賜裝備！` };
+    }
+
+    // 沒找到人也沒找到寶就有機會發現民間捐獻金糧
+    if (Math.random() < 0.65) {
+      const bonusGold = randInt(160, 320);
+      const bonusFood = randInt(250, 520);
+      city.gold += bonusGold;
+      city.food += bonusFood;
+      return { ok: true, msg: `${off.name} 巡訪鄉里雖未逢在野名將，但鄉紳踴躍捐助 ${bonusGold} 金與 ${bonusFood} 糧草！` };
+    }
+    return { ok: true, msg: `${off.name} 走訪 ${city.name} 四郊，暫未發現隱居人才。` };
+  }
+
+  // ==================== 機率 % 與預期效果計算（介面顯示與實際判定完全一致） ====================
+  function calcDomesticPreview(off, type) {
+    const skillMul = off.skill === 'renzheng' ? 1.3 : 1.0;
+    if (type === 'farm') return `農業 +${Math.round((8 + off.pol * 0.14) * skillMul)}`;
+    if (type === 'commerce') return `商業 +${Math.round((8 + off.pol * 0.14) * skillMul)}`;
+    if (type === 'defense') return `城防 +${Math.round((7 + (off.pol * 0.08 + off.lea * 0.07)) * (off.skill === 'tiebi' ? 1.35 : 1.0))}`;
+    if (type === 'draft') return `士兵 +${Math.round((650 + off.cha * 9 + off.lea * 4) * skillMul).toLocaleString()}`;
+    if (type === 'train') return `士氣 +${Math.round(9 + off.lea * 0.12 + off.war * 0.06)}`;
+    return '';
+  }
+
+  function calcRecruitRate(state, officerId, targetOfficerId) {
+    const off = state.officers[officerId];
+    const target = state.officers[targetOfficerId];
+    if (!off || !target) return { rate: 0, pct: 0, reasons: [] };
+
+    const isFree = target.factionId === null;
+    const reasons = [];
+    let rate = 0;
+
+    if (isFree) {
+      rate = 0.58 + (off.cha - 60) * 0.009;
+      reasons.push(`在野人才基礎 58%`);
+      const chaBonus = Math.round((off.cha - 60) * 0.9);
+      if (chaBonus !== 0) reasons.push(`使者魅力 ${chaBonus >= 0 ? '+' : ''}${chaBonus}%`);
+    } else {
+      rate = (100 - target.loyalty) * 0.016 + (off.cha - 65) * 0.006;
+      reasons.push(`敵將忠誠 ${target.loyalty}（基礎 ${Math.round((100 - target.loyalty) * 1.6)}%）`);
+      const chaBonus = Math.round((off.cha - 65) * 0.6);
+      if (chaBonus !== 0) reasons.push(`使者魅力 ${chaBonus >= 0 ? '+' : ''}${chaBonus}%`);
+    }
+
+    if (off.skill === 'renzheng' || off.skill === 'meiren') {
+      rate += 0.22;
+      reasons.push(`特技【${GameData.SKILLS[off.skill].name}】+22%`);
+    }
+    rate = clamp(rate, 0.08, 0.94);
+    return { rate, pct: Math.round(rate * 100), reasons };
+  }
+
+  function calcSchemeRate(state, officerId, targetCityId, schemeType) {
+    const off = state.officers[officerId];
+    const target = state.cities[targetCityId];
+    if (!off || !target) return { rate: 0, pct: 0, reasons: [] };
+
+    const enemyOfficers = getCityOfficers(state, targetCityId);
+    const maxEnemyInt = enemyOfficers.length > 0 ? Math.max(...enemyOfficers.map(o => o.int)) : 50;
+    const reasons = [`對比敵城最高智力 ${maxEnemyInt}`];
+
+    let rate = 0.56 + (off.int - maxEnemyInt) * 0.011;
+    if (off.skill === 'shensuan') {
+      rate = 0.96;
+      reasons.push('特技【神算】幾乎必中！');
+    } else {
+      if (off.skill === 'guimou' || off.skill === 'lianhuan') {
+        rate += 0.22;
+        reasons.push(`特技【${GameData.SKILLS[off.skill].name}】+22%`);
+      }
+      if (schemeType === 'fire' && off.skill === 'huoshen') {
+        rate += 0.2;
+        reasons.push('特技【火神】+20%');
+      }
+      if (schemeType === 'discord' && off.skill === 'meiren') {
+        rate += 0.25;
+        reasons.push('特技【傾城】+25%');
+      }
+    }
+    rate = clamp(rate, 0.18, 0.96);
+    return { rate, pct: Math.round(rate * 100), reasons };
+  }
+
+  function calcAllianceRate(state, targetFactionId) {
+    const pf = state.playerFaction;
+    const myRep = state.factions[pf]?.reputation || 50;
+    const rate = clamp(0.5 + (myRep - 50) * 0.008, 0.35, 0.92);
+    return { rate, pct: Math.round(rate * 100) };
+  }
+
+  function calcSurrenderRate(state, targetFactionId) {
+    const pf = state.playerFaction;
+    const myCities = getFactionCities(state, pf);
+    const enemyCities = getFactionCities(state, targetFactionId);
+    const myTroops = myCities.reduce((s, c) => s + c.troops, 0);
+    const enemyTroops = enemyCities.reduce((s, c) => s + c.troops, 0);
+
+    if (enemyCities.length > 2) {
+      return { eligible: false, rate: 0, pct: 0, reason: `對方尚有 ${enemyCities.length} 城（需先削弱至 2 城內）` };
+    }
+    if (myTroops < enemyTroops * 2.2) {
+      return { eligible: false, rate: 0, pct: 0, reason: `需總兵力達對方 2.2 倍以上` };
+    }
+    const rate = clamp(0.45 + (state.factions[pf].reputation - 50) * 0.007 + (myTroops / Math.max(1, enemyTroops) - 2.2) * 0.15, 0.35, 0.92);
+    return { eligible: true, rate, pct: Math.round(rate * 100), reason: '兵威壓境，可嘗試勸降！' };
+  }
+
+  function calcPrisonerRecruitRate(state, officerId) {
+    const off = state.officers[officerId];
+    if (!off) return { rate: 0, pct: 0 };
+    if (off.factionId === null) return { rate: 1, pct: 100 };
+    const pf = state.playerFaction;
+    const rate = clamp(0.62 + ((state.factions[pf]?.reputation || 50) - 50) * 0.005, 0.45, 0.92);
+    return { rate, pct: Math.round(rate * 100) };
+  }
+
+  function doRecruit(state, cityId, officerId, targetOfficerId) {
+    const city = state.cities[cityId];
+    const off = state.officers[officerId];
+    const target = state.officers[targetOfficerId];
+    if (!city || !off || !target || off.acted) return { ok: false, msg: '無法執行登庸。' };
+    if (city.gold < 180) return { ok: false, msg: '登庸禮金不足（需要 180 金）。' };
+    city.gold -= 180;
+    off.acted = true;
+
+    const { rate, pct } = calcRecruitRate(state, officerId, targetOfficerId);
+
+    if (Math.random() < rate) {
+      const oldFaction = target.factionId ? state.factions[target.factionId]?.name : '在野';
+      target.factionId = city.owner;
+      target.cityId = cityId;
+      target.loyalty = 86;
+      target.acted = true;
+      off.merit += 25;
+      addChronicle(state, `【良禽擇木】${off.name} 成功招攬原屬 ${oldFaction} 的名將【${target.name}】歸順！`);
+      return { ok: true, success: true, msg: `大成功（成功率 ${pct}%）！【${target.name}】欣然答應歸順，已進駐 ${city.name}！` };
+    }
+    return { ok: true, success: false, msg: `可惜（本次成功率 ${pct}%），${target.name} 婉拒了 ${off.name} 的邀請（若為敵將，可先施展「離間計」降低其忠誠度再挖角）。` };
+  }
+
+  function doReward(state, cityId, targetOfficerId) {
+    const city = state.cities[cityId];
+    const target = state.officers[targetOfficerId];
+    if (!city || !target || target.factionId !== city.owner) return { ok: false, msg: '無法賞賜。' };
+    if (city.gold < 150) return { ok: false, msg: '金錢不足（賞賜需要 150 金）。' };
+    if (target.loyalty >= 100) return { ok: false, msg: `${target.name} 已經忠心耿耿（忠誠度 100）！` };
+    city.gold -= 150;
+    const gain = randInt(12, 18);
+    target.loyalty = clamp(target.loyalty + gain, 0, 100);
+    return { ok: true, msg: `厚賜 150 金予 ${target.name}，其忠誠度大幅提升至 ${target.loyalty}！` };
+  }
+
+  function doTransfer(state, fromCityId, toCityId, officerIds, troops, gold, food) {
+    const from = state.cities[fromCityId];
+    const to = state.cities[toCityId];
+    if (!from || !to || from.owner !== to.owner || !from.adj.includes(toCityId)) {
+      return { ok: false, msg: '只能向相鄰的自家城池調動或輸送。' };
+    }
+    troops = clamp(Math.floor(troops || 0), 0, Math.max(0, from.troops - 300));
+    gold = clamp(Math.floor(gold || 0), 0, from.gold);
+    food = clamp(Math.floor(food || 0), 0, from.food);
+
+    from.troops -= troops; to.troops += troops;
+    from.gold -= gold;     to.gold += gold;
+    from.food -= food;     to.food += food;
+
+    let movedNames = [];
+    (officerIds || []).forEach(oid => {
+      const o = state.officers[oid];
+      if (o && o.cityId === fromCityId && o.factionId === from.owner && !o.acted) {
+        o.cityId = toCityId;
+        o.acted = true;
+        movedNames.push(o.name);
+      }
+    });
+
+    if (movedNames.length === 0 && troops === 0 && gold === 0 && food === 0) {
+      return { ok: false, msg: '請至少選擇調動一位武將或輸送兵糧物資。' };
+    }
+    const parts = [];
+    if (movedNames.length > 0) parts.push(`武將 ${movedNames.join('、')}`);
+    if (troops > 0) parts.push(`士兵 ${troops.toLocaleString()} 人`);
+    if (gold > 0) parts.push(`${gold} 金`);
+    if (food > 0) parts.push(`${food} 糧`);
+    return { ok: true, msg: `已從 ${from.name} 調遣 ${parts.join('、')} 前往 ${to.name} 支援！` };
+  }
+
+  // ==================== 計謀與外交 ====================
+  function doScheme(state, fromCityId, targetCityId, officerId, schemeType) {
+    const from = state.cities[fromCityId];
+    const target = state.cities[targetCityId];
+    const off = state.officers[officerId];
+    if (!from || !target || !off || off.acted) return { ok: false, msg: '武將無法行動。' };
+    if (!from.adj.includes(targetCityId) || target.owner === from.owner) {
+      return { ok: false, msg: '只能對相鄰的敵方城池施展計謀。' };
+    }
+    if (from.gold < 200) return { ok: false, msg: '施展計謀需要 200 金活動經費。' };
+    from.gold -= 200;
+    off.acted = true;
+
+    const enemyOfficers = getCityOfficers(state, targetCityId);
+    const { rate, pct } = calcSchemeRate(state, officerId, targetCityId, schemeType);
+
+    if (Math.random() > rate) {
+      return { ok: true, success: false, msg: `計謀遭識破（成功率 ${pct}%）！${target.name} 守軍早有防備，${off.name} 無功而返。` };
+    }
+
+    off.merit += 20;
+    if (schemeType === 'fire') {
+      const mult = off.skill === 'huoshen' ? 1.45 : off.skill === 'lianhuan' ? 1.25 : 1.0;
+      const foodLost = Math.round(target.food * 0.28 * mult);
+      const defLost = Math.round((14 + off.int * 0.12) * mult);
+      const troopLost = Math.round(target.troops * 0.08 * mult);
+      target.food = Math.max(0, target.food - foodLost);
+      target.defense = Math.max(5, target.defense - defLost);
+      target.troops = Math.max(200, target.troops - troopLost);
+      addChronicle(state, `【火計建功】${off.name} 潛入敵城 ${target.name} 縱火，燒毀糧草 ${foodLost}、城防大損！`);
+      return { ok: true, success: true, msg: `火計大成！${target.name} 陷入火海：糧草 -${foodLost}、城防 -${defLost}、敵軍損失 ${troopLost} 人！` };
+    }
+    if (schemeType === 'discord') {
+      const mult = (off.skill === 'lianhuan' || off.skill === 'meiren') ? 1.5 : 1.0;
+      const targets = enemyOfficers.filter(o => state.factions[target.owner]?.leaderId !== o.id);
+      if (targets.length === 0) {
+        target.morale = Math.max(20, target.morale - 12);
+        return { ok: true, success: true, msg: `${target.name} 無副將可離間，改為動搖軍心，敵軍士氣 -12！` };
+      }
+      const drop = Math.round(randInt(14, 22) * mult);
+      targets.forEach(o => { o.loyalty = clamp(o.loyalty - drop, 20, 100); });
+      return { ok: true, success: true, msg: `離間計奏效！${target.name} 城中 ${targets.map(t => t.name).join('、')} 忠誠度大降 -${drop}，現在可趁機登庸挖角！` };
+    }
+    if (schemeType === 'rumor') {
+      const drop = Math.round(16 + off.int * 0.14);
+      target.morale = clamp(target.morale - drop, 15, 100);
+      return { ok: true, success: true, msg: `流言四起！${target.name} 守軍人心惶惶，士氣暴跌 -${drop}（目前 ${target.morale}）！` };
+    }
+    return { ok: false, msg: '未知計謀。' };
+  }
+
+  function proposeAlliance(state, targetFactionId) {
+    const pf = state.playerFaction;
+    const cap = getCapital(state, pf);
+    if (!cap) return { ok: false, msg: '沒有主城可支出外交禮金。' };
+    if (isAllied(state, pf, targetFactionId)) return { ok: false, msg: '雙方已是同盟關係。' };
+    if (cap.gold < 400) return { ok: false, msg: `主城 ${cap.name} 金錢不足（結盟需要 400 金禮品）。` };
+    cap.gold -= 400;
+
+    const myRep = state.factions[pf].reputation;
+    const rate = clamp(0.5 + (myRep - 50) * 0.008, 0.35, 0.92);
+    if (Math.random() < rate) {
+      state.alliances.push({ a: pf, b: targetFactionId, turns: 6 });
+      addChronicle(state, `【秦晉之好】${state.factions[pf].name} 與 ${state.factions[targetFactionId].name} 締結為期 6 個月的同盟協議！`);
+      return { ok: true, success: true, msg: `結盟成功！與 ${state.factions[targetFactionId].name} 簽訂 6 回合同盟，期間互不侵犯！` };
+    }
+    return { ok: true, success: false, msg: `${state.factions[targetFactionId].name} 認為時機未到，婉拒了同盟提議。` };
+  }
+
+  function breakAlliance(state, targetFactionId) {
+    const pf = state.playerFaction;
+    const idx = state.alliances.findIndex(x => (x.a === pf && x.b === targetFactionId) || (x.a === targetFactionId && x.b === pf));
+    if (idx === -1) return { ok: false, msg: '目前並非同盟。' };
+    state.alliances.splice(idx, 1);
+    state.factions[pf].reputation = Math.max(0, state.factions[pf].reputation - 10);
+    addChronicle(state, `【撕毀盟約】${state.factions[pf].name} 宣告與 ${state.factions[targetFactionId].name} 斷絕同盟！`);
+    return { ok: true, msg: `已正式解除與 ${state.factions[targetFactionId].name} 的同盟（名聲 -10），現在可隨時出兵攻打。` };
+  }
+
+  function demandSurrender(state, targetFactionId) {
+    const pf = state.playerFaction;
+    const myCities = getFactionCities(state, pf);
+    const enemyCities = getFactionCities(state, targetFactionId);
+    const myTroops = myCities.reduce((s, c) => s + c.troops, 0);
+    const enemyTroops = enemyCities.reduce((s, c) => s + c.troops, 0);
+    const cap = getCapital(state, pf);
+
+    if (enemyCities.length > 2) {
+      return { ok: false, msg: `${state.factions[targetFactionId].name} 仍坐擁 ${enemyCities.length} 座城池，氣盛不願投降（請先削弱至 2 城以內）。` };
+    }
+    if (myTroops < enemyTroops * 2.2) {
+      return { ok: false, msg: `我軍總兵力需達對方 2.2 倍以上，對方才會畏威而降。` };
+    }
+    if (cap && cap.gold < 300) return { ok: false, msg: `主城 ${cap.name} 需準備 300 金作為勸降招安費用。` };
+    if (cap) cap.gold -= 300;
+
+    const rate = clamp(0.45 + (state.factions[pf].reputation - 50) * 0.007 + (myTroops / Math.max(1, enemyTroops) - 2.2) * 0.15, 0.35, 0.92);
+    if (Math.random() < rate) {
+      const targetName = state.factions[targetFactionId].name;
+      enemyCities.forEach(c => { c.owner = pf; });
+      getFactionOfficers(state, targetFactionId).forEach(o => {
+        o.factionId = pf;
+        o.loyalty = 82;
+      });
+      state.factions[pf].reputation += 12;
+      state.stats.citiesCaptured += enemyCities.length;
+      addChronicle(state, `【不戰而屈】${targetName} 懾於大義與軍威，舉全境 ${enemyCities.length} 城投降歸順 ${state.factions[pf].name}！`);
+      checkEndState(state);
+      return { ok: true, success: true, msg: `大捷！【${targetName}】決定歸降！我方不費一兵一卒接收全部 ${enemyCities.length} 座城池與麾下名將！` };
+    }
+    return { ok: true, success: false, msg: `${state.factions[targetFactionId].name} 寧死不屈，撕毀了勸降書！` };
+  }
+
+  // ==================== 戰場指令對決引擎 ====================
+  function makeTempCaptain() {
+    return { id: '_temp_cap', name: '守城都尉', lea: 62, war: 60, int: 54, pol: 50, cha: 50, troop: 'infantry', skill: 'tiebi', loyalty: 100 };
+  }
+
+  function hasSkill(officers, skillId) {
+    return officers.some(o => o && o.skill === skillId);
+  }
+
+  function getArmyStats(state, officers) {
+    const effs = officers.map(o => ({ o, s: getEffectiveStats(state, o) }));
+    const main = effs[0] || { o: makeTempCaptain(), s: getEffectiveStats(null, makeTempCaptain()) };
+    const subs = effs.slice(1);
+    const lea = main.s.lea + subs.reduce((acc, x) => acc + Math.round(x.s.lea * 0.14), 0);
+    const war = Math.max(main.s.war, ...subs.map(x => x.s.war));
+    const intel = Math.max(main.s.int, ...subs.map(x => x.s.int));
+    return { main: main.o, lea, war, intel };
+  }
+
+  function getTroopMultiplier(myType, enemyType) {
+    if (GameData.TROOP_TYPES[myType]?.beats === enemyType) return { mul: 1.24, label: '兵種剋制 (+24%)' };
+    if (GameData.TROOP_TYPES[enemyType]?.beats === myType) return { mul: 0.84, label: '遭敵剋制 (-16%)' };
+    return { mul: 1.0, label: '兵種勢均力敵' };
+  }
+
+  function createBattle(state, opts) {
+    // opts: { isPlayerAttacking, fromCityId, toCityId, attackerOfficerIds, attackerTroops, attackerTroopType, foodCost }
+    const fromCity = state.cities[opts.fromCityId];
+    const toCity = state.cities[opts.toCityId];
+    const attackerFaction = fromCity.owner;
+    const defenderFaction = toCity.owner;
+
+    const atkOfficers = (opts.attackerOfficerIds || []).map(id => state.officers[id]).filter(Boolean);
+    if (atkOfficers.length === 0) atkOfficers.push(makeTempCaptain());
+
+    const defOfficersAll = getCityOfficers(state, toCity.id).sort((a, b) => (b.lea + b.war) - (a.lea + a.war));
+    const defOfficers = defOfficersAll.slice(0, 3);
+    if (defOfficers.length === 0) defOfficers.push(makeTempCaptain());
+
+    // 扣除出兵兵力與糧草
+    fromCity.troops = Math.max(0, fromCity.troops - opts.attackerTroops);
+    fromCity.food = Math.max(0, fromCity.food - (opts.foodCost || 0));
+    atkOfficers.forEach(o => { if (state.officers[o.id]) state.officers[o.id].acted = true; });
+
+    const defTroopType = defOfficers[0].troop || 'infantry';
+    const atkStartMorale = clamp(fromCity.morale + (hasSkill(atkOfficers, 'bawang') ? 12 : 0), 30, 100);
+    const defStartMorale = clamp(toCity.morale, 30, 100);
+
+    const playerSide = opts.isPlayerAttacking ? 'attacker' : 'defender';
+
+    return {
+      isPlayerAttacking: opts.isPlayerAttacking,
+      playerSide,
+      fromCityId: fromCity.id,
+      toCityId: toCity.id,
+      round: 1,
+      maxRounds: 12,
+      duelUsed: false,
+      finished: false,
+      winner: null, // 'attacker' | 'defender'
+      retreated: false,
+      capturedByDuel: [],
+      attacker: {
+        factionId: attackerFaction,
+        officers: atkOfficers,
+        troopType: opts.attackerTroopType || atkOfficers[0].troop || 'cavalry',
+        troops: opts.attackerTroops,
+        maxTroops: opts.attackerTroops,
+        morale: atkStartMorale,
+        defense: 0
+      },
+      defender: {
+        factionId: defenderFaction,
+        officers: defOfficers,
+        troopType: defTroopType,
+        troops: toCity.troops,
+        maxTroops: Math.max(1, toCity.troops),
+        morale: defStartMorale,
+        defense: toCity.defense
+      },
+      logs: [
+        { cls: 'log-gold', text: `戰鼓擂響！${state.factions[attackerFaction].name} 大軍由【${atkOfficers[0].name}】率領 ${opts.attackerTroops.toLocaleString()} ${GameData.TROOP_TYPES[opts.attackerTroopType || 'cavalry'].name} 兵臨【${toCity.name}】城下！` }
+      ]
+    };
+  }
+
+  function pickEnemyBattleCmd(state, enemySide, playerSide) {
+    const st = getArmyStats(state, enemySide.officers);
+    if (enemySide.morale < 42) return 'rally';
+    const r = Math.random();
+    if (st.intel >= 82 && r < 0.34) return 'fire';
+    if (enemySide.troopType === 'archer' && r < 0.48) return 'volley';
+    if (enemySide.troopType === 'cavalry' && r < 0.55) return 'charge';
+    if (r < 0.25) return 'defend';
+    return r < 0.65 ? 'charge' : 'volley';
+  }
+
+  function executeBattleCommand(state, battle, playerCmd) {
+    if (battle.finished) return battle;
+
+    const pSide = battle[battle.playerSide];
+    const eSide = battle[battle.playerSide === 'attacker' ? 'defender' : 'attacker'];
+    const diff = DIFF_CONFIG[state.difficulty] || DIFF_CONFIG.normal;
+
+    // 撤退處理
+    if (playerCmd === 'retreat') {
+      battle.finished = true;
+      battle.retreated = true;
+      battle.winner = battle.playerSide === 'attacker' ? 'defender' : 'attacker';
+      battle.logs.push({ cls: 'log-gold', text: '我軍鳴金收兵，有序撤出戰場保全實力！' });
+      return battle;
+    }
+
+    const eCmd = pickEnemyBattleCmd(state, eSide, pSide);
+    const pStats = getArmyStats(state, pSide.officers);
+    const eStats = getArmyStats(state, eSide.officers);
+    const pMatch = getTroopMultiplier(pSide.troopType, eSide.troopType);
+    const eMatch = getTroopMultiplier(eSide.troopType, pSide.troopType);
+
+    function calcAttack(side, target, stats, targetStats, cmd, targetCmd, matchMul, isPlayer) {
+      let base = Math.max(120, Math.sqrt(side.troops) * 14.5) * (0.65 + stats.lea / 145) * (0.65 + side.morale / 150) * matchMul;
+      if (isPlayer) base *= diff.playerDmgMul;
+      if (hasSkill(side.officers, 'shenjiang')) base *= 1.15;
+
+      let defMitigation = 1.0;
+      if (target.defense > 0) defMitigation -= Math.min(0.32, target.defense * 0.0022);
+      if (targetCmd === 'defend') defMitigation *= hasSkill(target.officers, 'tiebi') ? 0.45 : 0.55;
+      if (hasSkill(target.officers, 'tiebi') && target.defense > 0) defMitigation *= 0.85;
+
+      let dmg = 0;
+      let defDmg = 0;
+      let moraleDrop = 0;
+      let text = '';
+
+      if (cmd === 'charge') {
+        let m = 1.32;
+        if (side.troopType === 'cavalry') m += 0.16;
+        if (hasSkill(side.officers, 'feijiang')) m += 0.25;
+        if (hasSkill(side.officers, 'jixing')) m += 0.15;
+        dmg = Math.round(base * m * defMitigation * (0.9 + Math.random() * 0.22));
+        side.morale = clamp(side.morale - 4, 15, 100);
+        moraleDrop = hasSkill(side.officers, 'bawang') ? 10 : 5;
+        defDmg = target.defense > 0 ? randInt(5, 10) : 0;
+        text = `【${stats.main.name}】率部突擊衝鋒，殺傷敵軍 ${dmg.toLocaleString()} 人！`;
+      } else if (cmd === 'volley') {
+        let m = 1.08;
+        if (side.troopType === 'archer') m += 0.2;
+        if (hasSkill(side.officers, 'baima')) m += 0.25;
+        dmg = Math.round(base * m * (defMitigation + 0.08) * (0.92 + Math.random() * 0.18));
+        moraleDrop = 4;
+        defDmg = target.defense > 0 ? randInt(3, 6) : 0;
+        text = `【${stats.main.name}】下令萬箭齊發，壓制敵軍折損 ${dmg.toLocaleString()} 人！`;
+      } else if (cmd === 'fire') {
+        let intelPower = 0.72 + (stats.intel / 95);
+        if (hasSkill(side.officers, 'huoshen')) intelPower *= 1.45;
+        if (hasSkill(side.officers, 'shensuan')) intelPower *= 1.35;
+        if (hasSkill(side.officers, 'guimou')) intelPower *= 1.22;
+        const resist = hasSkill(target.officers, 'dongcha') ? 0.55 : 1.0;
+        dmg = Math.round(base * intelPower * resist * (0.88 + Math.random() * 0.24));
+        defDmg = target.defense > 0 ? Math.round((12 + stats.intel * 0.14) * (hasSkill(side.officers, 'lianhuan') ? 1.5 : 1.0)) : 0;
+        moraleDrop = hasSkill(target.officers, 'dongcha') ? 2 : Math.round(10 * (hasSkill(side.officers, 'huoshen') ? 1.4 : 1.0));
+        text = `【${stats.main.name}】施展火攻奇策，烈焰吞噬敵陣造成 ${dmg.toLocaleString()} 傷亡${defDmg > 0 ? `並破城防 ${defDmg}` : ''}！`;
+      } else if (cmd === 'rally') {
+        const gain = randInt(15, 22);
+        side.morale = clamp(side.morale + gain, 0, 100);
+        let healed = 0;
+        if (hasSkill(side.officers, 'yisheng')) {
+          healed = Math.min(side.maxTroops - side.troops, Math.round(side.maxTroops * 0.08));
+          side.troops += healed;
+        }
+        dmg = Math.round(base * 0.35 * defMitigation);
+        text = `【${stats.main.name}】擊鼓振奮三軍，士氣回復 +${gain}${healed > 0 ? `、醫聖救治傷兵 +${healed}` : ''}，順勢擊傷敵軍 ${dmg} 人！`;
+      } else if (cmd === 'defend') {
+        dmg = Math.round(base * 0.65 * defMitigation);
+        side.morale = clamp(side.morale + 4, 0, 100);
+        text = `【${stats.main.name}】列陣穩固防守，伺機反擊造成敵軍 ${dmg.toLocaleString()} 傷亡！`;
+      }
+
+      target.troops = Math.max(0, target.troops - dmg);
+      target.defense = Math.max(0, target.defense - defDmg);
+      target.morale = clamp(target.morale - moraleDrop, 0, 100);
+      return { dmg, text };
+    }
+
+    // 我軍先行動
+    const pRes = calcAttack(pSide, eSide, pStats, eStats, playerCmd, eCmd, pMatch.mul, true);
+    battle.logs.push({ cls: 'log-good', text: `第 ${battle.round} 回合（我軍）：${pRes.text}` });
+
+    // 若敵軍尚未潰敗則還擊
+    if (eSide.troops > 0 && eSide.morale > 0) {
+      const eRes = calcAttack(eSide, pSide, eStats, pStats, eCmd, playerCmd, eMatch.mul, false);
+      battle.logs.push({ cls: 'log-bad', text: `第 ${battle.round} 回合（敵軍）：${eRes.text}` });
+    }
+
+    // 勝負判定
+    if (eSide.troops <= 0 || eSide.morale <= 0) {
+      battle.finished = true;
+      battle.winner = battle.playerSide;
+      battle.logs.push({ cls: 'log-gold', text: eSide.troops <= 0 ? '敵軍全線覆滅，我軍大獲全勝！' : '敵軍士氣徹底崩潰、四散逃竄，我軍大勝！' });
+    } else if (pSide.troops <= 0 || pSide.morale <= 0) {
+      battle.finished = true;
+      battle.winner = battle.playerSide === 'attacker' ? 'defender' : 'attacker';
+      battle.logs.push({ cls: 'log-bad', text: '我軍力戰不支，被迫敗退！' });
+    } else if (battle.round >= battle.maxRounds) {
+      battle.finished = true;
+      battle.winner = 'defender';
+      battle.logs.push({ cls: 'log-gold', text: '鏖戰十二回合未克堅城，攻方糧盡退兵，守方成功守城！' });
+    } else {
+      battle.round++;
+    }
+
+    return battle;
+  }
+
+  // ==================== 武將單挑引擎 ====================
+  function createDuel(battle, state = null) {
+    const pSide = battle[battle.playerSide];
+    const eSide = battle[battle.playerSide === 'attacker' ? 'defender' : 'attacker'];
+    const pHeroRaw = [...pSide.officers].sort((a, b) => getEffectiveStats(state, b).war - getEffectiveStats(state, a).war)[0];
+    const eHeroRaw = [...eSide.officers].sort((a, b) => getEffectiveStats(state, b).war - getEffectiveStats(state, a).war)[0];
+    const pHero = { ...pHeroRaw, war: getEffectiveStats(state, pHeroRaw).war };
+    const eHero = { ...eHeroRaw, war: getEffectiveStats(state, eHeroRaw).war };
+
+    const pMaxHp = pHero.skill === 'huchi' ? 120 : 100;
+    const eMaxHp = eHero.skill === 'huchi' ? 120 : 100;
+
+    return {
+      round: 1,
+      finished: false,
+      winner: null, // 'player' | 'enemy'
+      pHero,
+      eHero,
+      pHp: pMaxHp, pMaxHp, pQi: pHero.skill === 'feijiang' ? 30 : 10,
+      eHp: eMaxHp, eMaxHp, eQi: eHero.skill === 'feijiang' ? 30 : 10,
+      logs: [`【${pHero.name}】（武力 ${pHero.war}）出陣叫陣，敵將【${eHero.name}】（武力 ${eHero.war}）拍馬迎戰！`]
+    };
+  }
+
+  function executeDuelMove(duel, playerMove) {
+    if (duel.finished) return duel;
+    const moves = ['heavy', 'feint', 'guard'];
+    let enemyMove = duel.eQi >= 100 ? 'ult' : moves[Math.floor(Math.random() * moves.length)];
+    if (playerMove === 'ult' && duel.pQi < 100) playerMove = 'heavy';
+
+    const moveLabel = { heavy: '猛力強攻', feint: '靈巧破招', guard: '沉穩反擊', ult: '無雙必殺' };
+    const beats = { heavy: 'feint', feint: 'guard', guard: 'heavy' };
+
+    const pBase = 14 + duel.pHero.war * 0.22 + (duel.pHero.skill === 'wushuang' || duel.pHero.skill === 'shenjiang' ? 4 : 0);
+    const eBase = 14 + duel.eHero.war * 0.22 + (duel.eHero.skill === 'wushuang' || duel.eHero.skill === 'shenjiang' ? 4 : 0);
+
+    let pDmg = 0, eDmg = 0, clashMsg = '';
+
+    if (playerMove === 'ult' && enemyMove !== 'ult') {
+      duel.pQi = 0;
+      pDmg = Math.round(pBase * 1.95);
+      eDmg = Math.round(eBase * 0.25);
+      clashMsg = `${duel.pHero.name} 施展【無雙必殺】，勢如破竹重創對手！`;
+    } else if (enemyMove === 'ult' && playerMove !== 'ult') {
+      duel.eQi = 0;
+      eDmg = Math.round(eBase * 1.95);
+      pDmg = Math.round(pBase * 0.25);
+      clashMsg = `${duel.eHero.name} 怒吼釋放【無雙必殺】，威力驚人！`;
+    } else if (playerMove === 'ult' && enemyMove === 'ult') {
+      duel.pQi = 0; duel.eQi = 0;
+      pDmg = Math.round(pBase * 1.4);
+      eDmg = Math.round(eBase * 1.4);
+      clashMsg = `雙方同時釋放無雙必殺，天地震動、兩敗俱傷！`;
+    } else if (beats[playerMove] === enemyMove) {
+      pDmg = Math.round(pBase * (playerMove === 'heavy' ? 1.38 : 1.18));
+      eDmg = Math.round(eBase * 0.35);
+      duel.pQi = clamp(duel.pQi + (playerMove === 'feint' ? 45 : 34), 0, 100);
+      duel.eQi = clamp(duel.eQi + 22, 0, 100);
+      clashMsg = `見招拆招！我方「${moveLabel[playerMove]}」完美剋制敵方「${moveLabel[enemyMove]}」！`;
+    } else if (beats[enemyMove] === playerMove) {
+      eDmg = Math.round(eBase * (enemyMove === 'heavy' ? 1.38 : 1.18));
+      pDmg = Math.round(pBase * 0.35);
+      duel.eQi = clamp(duel.eQi + (enemyMove === 'feint' ? 45 : 34), 0, 100);
+      duel.pQi = clamp(duel.pQi + 26, 0, 100);
+      clashMsg = `不妙！敵方「${moveLabel[enemyMove]}」看穿我方招式！`;
+    } else {
+      pDmg = Math.round(pBase * (playerMove === 'guard' ? 0.45 : 0.85));
+      eDmg = Math.round(eBase * (enemyMove === 'guard' ? 0.45 : 0.85));
+      duel.pQi = clamp(duel.pQi + (playerMove === 'feint' ? 38 : 28), 0, 100);
+      duel.eQi = clamp(duel.eQi + (enemyMove === 'feint' ? 38 : 28), 0, 100);
+      clashMsg = `旗鼓相當！雙方同使「${moveLabel[playerMove]}」，火星四濺！`;
+    }
+
+    duel.eHp = Math.max(0, duel.eHp - pDmg);
+    duel.pHp = Math.max(0, duel.pHp - eDmg);
+    duel.logs.push(`第 ${duel.round} 合：${clashMsg}（敵損 ${pDmg} 體力／我損 ${eDmg} 體力）`);
+    duel.lastClash = clashMsg;
+
+    if (duel.eHp <= 0) {
+      duel.finished = true;
+      duel.winner = 'player';
+      duel.logs.push(`【一騎討勝利】${duel.pHero.name} 一舉挑落 ${duel.eHero.name}，三軍歡聲雷動！`);
+    } else if (duel.pHp <= 0) {
+      duel.finished = true;
+      duel.winner = 'enemy';
+      duel.logs.push(`【一騎討落敗】${duel.pHero.name} 負傷勒馬退回本陣！`);
+    } else {
+      duel.round++;
+    }
+    return duel;
+  }
+
+  function applyDuelOutcome(state, battle, duel) {
+    battle.duelUsed = true;
+    const pSide = battle[battle.playerSide];
+    const eSide = battle[battle.playerSide === 'attacker' ? 'defender' : 'attacker'];
+
+    if (duel.winner === 'player') {
+      state.stats.duelsWon++;
+      if (state.officers[duel.pHero.id]) state.officers[duel.pHero.id].merit += 35;
+      const moraleCrash = duel.pHero.skill === 'wushuang' ? 42 : 30;
+      eSide.morale = clamp(eSide.morale - moraleCrash, 5, 100);
+      pSide.morale = clamp(pSide.morale + 20, 0, 100);
+      const shockDmg = Math.round(eSide.troops * 0.16);
+      eSide.troops = Math.max(0, eSide.troops - shockDmg);
+      battle.logs.push({
+        cls: 'log-gold',
+        text: `單挑大捷！【${duel.pHero.name}】大敗【${duel.eHero.name}】，敵軍驚潰損失 ${shockDmg.toLocaleString()} 人、士氣暴跌 -${moraleCrash}！`
+      });
+      if (state.officers[duel.eHero.id] && Math.random() < 0.65) {
+        battle.capturedByDuel.push(duel.eHero.id);
+      }
+      if (eSide.troops <= 0 || eSide.morale <= 5) {
+        battle.finished = true;
+        battle.winner = battle.playerSide;
+      }
+    } else {
+      pSide.morale = clamp(pSide.morale - 22, 10, 100);
+      eSide.morale = clamp(eSide.morale + 15, 0, 100);
+      battle.logs.push({
+        cls: 'log-bad',
+        text: `單挑失利！【${duel.pHero.name}】退回本陣，我軍士氣下降 -22！`
+      });
+    }
+  }
+
+  // ==================== 戰後結算（回傳俘虜清單） ====================
+  function finalizeBattle(state, battle) {
+    const fromCity = state.cities[battle.fromCityId];
+    const toCity = state.cities[battle.toCityId];
+    const atkFaction = battle.attacker.factionId;
+    const defFaction = battle.defender.factionId;
+    const playerWon = battle.winner === battle.playerSide;
+
+    if (playerWon) state.stats.battlesWon++;
+    else state.stats.battlesLost++;
+
+    let prisoners = [];
+
+    if (battle.winner === 'attacker') {
+      // 攻城成功！
+      const oldOwner = toCity.owner;
+      toCity.owner = atkFaction;
+      toCity.troops = Math.max(300, battle.attacker.troops);
+      toCity.morale = clamp(battle.attacker.morale + 8, 50, 100);
+      toCity.defense = Math.max(25, Math.round(battle.defender.defense * 0.7 + 15));
+      toCity.delegated = false;
+
+      // 攻方武將進駐新打下的城池
+      battle.attacker.officers.forEach(o => {
+        if (state.officers[o.id]) {
+          state.officers[o.id].cityId = toCity.id;
+          state.officers[o.id].merit += 30;
+        }
+      });
+
+      // 處理原本守城武將：逃往友城或被俘虜
+      const defRemainingCities = getFactionCities(state, oldOwner);
+      const allDefOfficers = Object.values(state.officers).filter(o => o.cityId === toCity.id && o.factionId === oldOwner);
+
+      allDefOfficers.forEach(o => {
+        const isDuelCap = battle.capturedByDuel.includes(o.id);
+        const capChance = defRemainingCities.length === 0 ? 0.8 : (isDuelCap ? 0.9 : 0.42);
+        if (atkFaction === state.playerFaction && Math.random() < capChance) {
+          prisoners.push(o.id);
+        } else if (defRemainingCities.length > 0) {
+          o.cityId = defRemainingCities[0].id;
+        } else {
+          o.factionId = null; // 勢力滅亡後流落民間
+        }
+      });
+
+      if (atkFaction === state.playerFaction) {
+        state.stats.citiesCaptured++;
+        state.factions[atkFaction].reputation += 6;
+      }
+
+      addChronicle(state, `【攻克名城】${state.factions[atkFaction].name} 大軍攻陷 ${state.factions[oldOwner].name} 的【${toCity.name}】！`);
+
+      if (defRemainingCities.length === 0) {
+        addChronicle(state, `【勢力滅亡】${state.factions[oldOwner].name} 失去最後一座城池，黯然退出中原舞台！`);
+      }
+    } else {
+      // 守城成功！
+      toCity.troops = Math.max(200, battle.defender.troops);
+      toCity.morale = clamp(battle.defender.morale + 10, 45, 100);
+      toCity.defense = Math.max(15, battle.defender.defense);
+
+      // 攻方殘兵退回出發城
+      const survivorTroops = battle.retreated ? Math.round(battle.attacker.troops * 0.85) : Math.round(battle.attacker.troops * 0.55);
+      fromCity.troops += survivorTroops;
+
+      // 若是玩家守城大勝，也有機會俘虜敵方攻將
+      if (defFaction === state.playerFaction && !battle.retreated) {
+        battle.attacker.officers.forEach(o => {
+          if (state.officers[o.id] && (battle.capturedByDuel.includes(o.id) || Math.random() < 0.35)) {
+            prisoners.push(o.id);
+          }
+        });
+      }
+
+      addChronicle(state, `【堅守城池】${state.factions[defFaction].name} 成功擊退 ${state.factions[atkFaction].name} 對【${toCity.name}】的進攻！`);
+    }
+
+    // 戰勝時有機會繳獲敵軍出戰武將身上的名器寶物！
+    const lootedTreasures = [];
+    if (playerWon) {
+      const tr = ensureTreasures(state);
+      const enemySide = battle[battle.playerSide === 'attacker' ? 'defender' : 'attacker'];
+      enemySide.officers.forEach(eo => {
+        getOfficerTreasures(state, eo.id).forEach(tMeta => {
+          if (Math.random() < 0.5) {
+            tr[tMeta.id].holderId = null;
+            tr[tMeta.id].ownerFaction = state.playerFaction;
+            lootedTreasures.push(tMeta);
+            addChronicle(state, `【戰利名器】我軍擊敗 ${eo.name}，繳獲稀世寶物【${tMeta.name}】收入國庫！`);
+          }
+        });
+      });
+    }
+
+    // 去除無效俘虜或玩家自己武將
+    prisoners = prisoners.filter(id => state.officers[id] && state.officers[id].factionId !== state.playerFaction);
+
+    checkEndState(state);
+    return {
+      winner: battle.winner,
+      playerWon,
+      prisoners,
+      lootedTreasures,
+      toCityName: toCity.name
+    };
+  }
+
+  function handlePrisoner(state, officerId, action, targetCityId) {
+    const off = state.officers[officerId];
+    if (!off) return '';
+    const pf = state.playerFaction;
+    const dest = state.cities[targetCityId] || getCapital(state, pf);
+
+    if (action === 'recruit') {
+      const rate = clamp(0.62 + (state.factions[pf].reputation - 50) * 0.005, 0.45, 0.92);
+      if (Math.random() < rate || off.factionId === null) {
+        off.factionId = pf;
+        off.cityId = dest.id;
+        off.loyalty = 82;
+        off.acted = true;
+        addChronicle(state, `【招降納叛】名將【${off.name}】感念主公器重，正式歸降 ${state.factions[pf].name}！`);
+        return `招降成功！【${off.name}】已加入麾下並進駐 ${dest.name}！`;
+      } else {
+        // 寧死不降則釋放回原勢力或在野
+        const origCities = off.factionId ? getFactionCities(state, off.factionId) : [];
+        if (origCities.length > 0) off.cityId = origCities[0].id;
+        else off.factionId = null;
+        return `${off.name} 誓死不降，主公欣賞其氣節，放其離去。`;
+      }
+    }
+    if (action === 'release') {
+      const origCities = off.factionId ? getFactionCities(state, off.factionId) : [];
+      if (origCities.length > 0) off.cityId = origCities[0].id;
+      else off.factionId = null;
+      state.factions[pf].reputation += 8;
+      return `主公大度釋放【${off.name}】，仁義之名傳揚天下（名聲 +8）！`;
+    }
+    if (action === 'execute') {
+      delete state.officers[officerId];
+      state.factions[pf].reputation = Math.max(0, state.factions[pf].reputation - 8);
+      addChronicle(state, `【斬將立威】${state.factions[pf].name} 下令斬首俘將【${off.name}】，震懾四方！`);
+      return `已斬首【${off.name}】以儆效尤（名聲 -8）。`;
+    }
+    return '';
+  }
+
+  // ==================== 結束回合、季節收成、委任與電腦 AI ====================
+  function advanceTurn(state) {
+    // 1. 先執行玩家設定「委任太守」的城池自動內政
+    getFactionCities(state, state.playerFaction).forEach(c => {
+      if (c.delegated || (c.policy && c.policy !== 'manual')) {
+        autoDomesticCity(state, c.id);
+      }
+    });
+
+    // 2. 電腦勢力執行內政與征戰（可能產生攻打玩家的守城戰！）
+    let pendingDefense = null;
+    const diff = DIFF_CONFIG[state.difficulty] || DIFF_CONFIG.normal;
+    const aiFactions = Object.keys(state.factions).filter(fid => fid !== state.playerFaction && getFactionCities(state, fid).length > 0);
+
+    for (const fid of aiFactions) {
+      const cities = getFactionCities(state, fid);
+      // 電腦內政與尋才
+      cities.forEach(c => {
+        autoDomesticCity(state, c.id);
+        const freeLocal = getFreeOfficersInCity(state, c.id);
+        if (freeLocal.length > 0 && Math.random() < 0.25) {
+          const picked = freeLocal[0];
+          picked.factionId = fid;
+          picked.cityId = c.id;
+          picked.loyalty = 86;
+          addChronicle(state, `【人才投效】在野名將【${picked.name}】投靠了 ${state.factions[fid].name}！`);
+        }
+      });
+
+      // 電腦評估出兵攻打相鄰城池
+      if (Math.random() < diff.aiAggression) {
+        let bestMove = null;
+        cities.forEach(c => {
+          if (c.troops < 3200 || c.food < 900) return;
+          const offs = getCityOfficers(state, c.id);
+          if (offs.length === 0) return;
+          c.adj.forEach(nid => {
+            const target = state.cities[nid];
+            if (!target || target.owner === fid || isAllied(state, fid, target.owner)) return;
+            const ratio = c.troops / Math.max(800, target.troops);
+            if (ratio >= 1.25 && (!bestMove || ratio > bestMove.ratio)) {
+              bestMove = { from: c, to: target, ratio, offs };
+            }
+          });
+        });
+
+        if (bestMove) {
+          const sendTroops = Math.round(bestMove.from.troops * 0.68);
+          const foodCost = Math.round(sendTroops * 0.22);
+          const atkIds = bestMove.offs.sort((a, b) => (b.lea + b.war) - (a.lea + a.war)).slice(0, 2).map(o => o.id);
+
+          if (bestMove.to.owner === state.playerFaction && !pendingDefense) {
+            // 玩家親自進入守城戰！
+            pendingDefense = {
+              isPlayerAttacking: false,
+              fromCityId: bestMove.from.id,
+              toCityId: bestMove.to.id,
+              attackerOfficerIds: atkIds,
+              attackerTroops: sendTroops,
+              attackerTroopType: bestMove.offs[0].troop || 'cavalry',
+              foodCost
+            };
+          } else if (bestMove.to.owner !== state.playerFaction) {
+            // 電腦打電腦：快速模擬結果
+            resolveAiVsAiBattle(state, bestMove.from, bestMove.to, atkIds, sendTroops, foodCost);
+          }
+        }
+      }
+    }
+
+    // 3. 推進月份、年份、同盟剩餘回合與季節收成
+    state.turn++;
+    state.month++;
+    if (state.month > 12) {
+      state.month = 1;
+      state.year++;
+    }
+
+    // 同盟倒數
+    for (let i = state.alliances.length - 1; i >= 0; i--) {
+      state.alliances[i].turns--;
+      if (state.alliances[i].turns <= 0) {
+        const al = state.alliances[i];
+        addChronicle(state, `【盟約期滿】${state.factions[al.a]?.name} 與 ${state.factions[al.b]?.name} 的同盟關係已到期結束。`);
+        state.alliances.splice(i, 1);
+      }
+    }
+
+    // 每月稅收、兵糧維護與豐收季
+    const isHarvest = state.month === 7 || state.month === 10;
+    const isTaxSeason = state.month === 1 || state.month === 4 || state.month === 7 || state.month === 10;
+    let playerGoldInc = 0, playerFoodInc = 0;
+
+    Object.values(state.cities).forEach(c => {
+      const mul = c.owner === state.playerFaction ? diff.playerResMul : diff.aiResMul;
+      const goldGain = Math.round((95 + c.comm * 4.2) * (isTaxSeason ? 1.5 : 0.75) * mul);
+      const foodGain = Math.round((isHarvest ? (420 + c.agri * 12) : (120 + c.agri * 3.2)) * mul);
+      const upkeep = Math.round(c.troops * 0.065);
+      c.gold += goldGain;
+      c.food = Math.max(0, c.food + foodGain - upkeep);
+      if (c.food === 0 && c.troops > 500) {
+        c.morale = Math.max(25, c.morale - 8);
+      }
+      if (c.owner === state.playerFaction) {
+        playerGoldInc += goldGain;
+        playerFoodInc += (foodGain - upkeep);
+      }
+    });
+
+    // 重置所有武將行動狀態
+    Object.values(state.officers).forEach(o => { o.acted = false; });
+
+    // 檢查歷史事件
+    let triggeredEvent = null;
+    if (!pendingDefense) {
+      const api = {
+        getCapital: (fid) => getCapital(state, fid),
+        getCityOfficers: (cid) => getCityOfficers(state, cid),
+        getFactionCities: (fid) => getFactionCities(state, fid),
+        getEnemyNeighborCities: (fid) => getEnemyNeighborCities(state, fid)
+      };
+      for (const ev of GameData.HISTORICAL_EVENTS) {
+        if (state.triggeredEvents.includes(ev.id)) continue;
+        if (state.turn >= ev.minTurn && ev.condition(state, api) && Math.random() < 0.52) {
+          state.triggeredEvents.push(ev.id);
+          triggeredEvent = ev;
+          break;
+        }
+      }
+    }
+
+    checkEndState(state);
+    autoSave(state);
+
+    return {
+      isHarvest,
+      playerGoldInc,
+      playerFoodInc,
+      pendingDefense,
+      triggeredEvent
+    };
+  }
+
+  function resolveAiVsAiBattle(state, fromCity, toCity, atkIds, sendTroops, foodCost) {
+    fromCity.troops = Math.max(200, fromCity.troops - sendTroops);
+    fromCity.food = Math.max(0, fromCity.food - foodCost);
+
+    const atkPower = sendTroops * (0.7 + fromCity.morale / 150) * (0.9 + Math.random() * 0.25);
+    const defPower = toCity.troops * (0.75 + toCity.morale / 145 + toCity.defense * 0.004) * (0.9 + Math.random() * 0.25);
+
+    const atkName = state.factions[fromCity.owner].name;
+    const defName = state.factions[toCity.owner].name;
+
+    if (atkPower > defPower) {
+      const oldOwner = toCity.owner;
+      const survivors = Math.max(800, Math.round(sendTroops * (1 - defPower / (atkPower * 1.45))));
+      toCity.owner = fromCity.owner;
+      toCity.troops = survivors;
+      toCity.morale = 75;
+      toCity.defense = Math.max(25, Math.round(toCity.defense * 0.7));
+
+      atkIds.forEach(id => {
+        if (state.officers[id]) state.officers[id].cityId = toCity.id;
+      });
+
+      const rest = getFactionCities(state, oldOwner);
+      Object.values(state.officers).forEach(o => {
+        if (o.cityId === toCity.id && o.factionId === oldOwner) {
+          if (rest.length > 0) o.cityId = rest[0].id;
+          else if (Math.random() < 0.5) { o.factionId = fromCity.owner; o.loyalty = 78; }
+          else o.factionId = null;
+        }
+      });
+
+      addChronicle(state, `【天下易幟】${atkName} 揮軍攻下 ${defName} 的【${toCity.name}】！`);
+      if (rest.length === 0) {
+        addChronicle(state, `【諸侯覆滅】${defName} 勢力已被 ${atkName} 徹底消滅！`);
+      }
+    } else {
+      toCity.troops = Math.max(500, Math.round(toCity.troops * 0.65));
+      fromCity.troops += Math.round(sendTroops * 0.35);
+      addChronicle(state, `【僵持不下】${atkName} 進攻【${toCity.name}】遭 ${defName} 頑強擊退！`);
+    }
+  }
+
+  function checkEndState(state) {
+    const ownCount = getFactionCities(state, state.playerFaction).length;
+    if (ownCount >= GameData.CITIES.length) {
+      state.status = 'victory';
+    } else if (ownCount === 0) {
+      state.status = 'defeat';
+    }
+    return state.status;
+  }
+
+  function applyEventChoice(state, eventObj, choiceIdx) {
+    const choice = eventObj.choices[choiceIdx];
+    if (!choice) return '';
+    const api = {
+      getCapital: (fid) => getCapital(state, fid),
+      getCityOfficers: (cid) => getCityOfficers(state, cid),
+      getFactionCities: (fid) => getFactionCities(state, fid),
+      getEnemyNeighborCities: (fid) => getEnemyNeighborCities(state, fid)
+    };
+    const msg = choice.effect(state, api);
+    addChronicle(state, `【${eventObj.title}】${msg}`);
+    return msg;
+  }
+
+  // ==================== 自動與手動存讀檔 ====================
+  function makeSavePayload(state) {
+    const ownCities = getFactionCities(state, state.playerFaction).length;
+    return {
+      savedAt: new Date().toLocaleString('zh-TW', { hour12: false }),
+      meta: {
+        scenarioName: state.scenarioName,
+        factionName: state.factions[state.playerFaction]?.name || '未知勢力',
+        year: state.year,
+        month: state.month,
+        cities: ownCities,
+        difficulty: DIFF_CONFIG[state.difficulty]?.label || '普通'
+      },
+      state
+    };
+  }
+
+  function autoSave(state) {
+    try {
+      localStorage.setItem(SAVE_AUTO_KEY, JSON.stringify(makeSavePayload(state)));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getAutoSaveMeta() {
+    try {
+      const raw = localStorage.getItem(SAVE_AUTO_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return { savedAt: parsed.savedAt, ...parsed.meta };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function loadAutoSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_AUTO_KEY);
+      return raw ? JSON.parse(raw).state : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveSlot(slotNum, state) {
+    try {
+      localStorage.setItem(SAVE_SLOT_PREFIX + slotNum, JSON.stringify(makeSavePayload(state)));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getSlotMeta(slotNum) {
+    try {
+      const raw = localStorage.getItem(SAVE_SLOT_PREFIX + slotNum);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return { savedAt: parsed.savedAt, ...parsed.meta };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function loadSlot(slotNum) {
+    try {
+      const raw = localStorage.getItem(SAVE_SLOT_PREFIX + slotNum);
+      return raw ? JSON.parse(raw).state : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function deleteSlot(slotNum) {
+    try {
+      localStorage.removeItem(SAVE_SLOT_PREFIX + slotNum);
+    } catch (e) {}
+  }
+
+  return {
+    DIFF_CONFIG,
+    POLICIES,
+    ensureTreasures,
+    getOfficerTreasures,
+    getFactionTreasures,
+    getEffectiveStats,
+    equipTreasure,
+    unequipTreasure,
+    formatTreasureBonusText,
+    getCityGovernor,
+    calcGovernorBonus,
+    setCityGovernance,
+    getSeasonInfo,
+    getSavedCustomOfficer,
+    saveCustomOfficer,
+    createNewGame,
+    getFactionCities,
+    getCapital,
+    getCityOfficers,
+    getReadyOfficers,
+    getFreeOfficersInCity,
+    getFactionOfficers,
+    getEnemyNeighborCities,
+    isAllied,
+    getAllianceTurns,
+    addChronicle,
+    doDomestic,
+    autoDomesticCity,
+    autoDomesticAll,
+    calcDomesticPreview,
+    calcRecruitRate,
+    calcSchemeRate,
+    calcAllianceRate,
+    calcSurrenderRate,
+    calcPrisonerRecruitRate,
+    doSearch,
+    doRecruit,
+    doReward,
+    doTransfer,
+    doScheme,
+    proposeAlliance,
+    breakAlliance,
+    demandSurrender,
+    getTroopMultiplier,
+    createBattle,
+    executeBattleCommand,
+    createDuel,
+    executeDuelMove,
+    applyDuelOutcome,
+    finalizeBattle,
+    handlePrisoner,
+    advanceTurn,
+    applyEventChoice,
+    checkEndState,
+    autoSave,
+    getAutoSaveMeta,
+    loadAutoSave,
+    saveSlot,
+    getSlotMeta,
+    loadSlot,
+    deleteSlot
+  };
+})();
