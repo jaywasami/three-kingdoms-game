@@ -1,7 +1,7 @@
 // 離線遊玩小幫手（由 tools/build-sw.js 自動產生，請勿直接修改 sw.js）
 // 第一次打開遊戲時，把遊戲檔案與武將頭像存進手機；之後沒有網路也能玩。
 // 有網路時一律先抓最新的程式，所以遊戲更新後，玩家下次打開就是新版。
-const CORE_CACHE = 'sanguo-core-fb79133277';
+const CORE_CACHE = 'sanguo-core-869ed0513f';
 const PORTRAIT_CACHE = 'sanguo-portraits-60f8814d00';
 const CORE_FILES = [
   "./",
