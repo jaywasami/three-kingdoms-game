@@ -5131,7 +5131,7 @@ button:active:not(:disabled) {
   background: rgba(90, 70, 50, 0.06);
   border-left: 4px solid #8a6f4d;
 }
-#lifespan-list {
+#lifespan-list, #support-list {
   grid-template-columns: repeat(2, 1fr);
 }
 
@@ -5171,3 +5171,11 @@ button:active:not(:disabled) {
 .recap-timeline li { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; align-items: baseline; padding: 5px 0 5px 10px; font-size: 14px; color: #4a3725; }
 .recap-date { font-size: 12px; color: #7b6650; white-space: nowrap; }
 @media (max-width: 380px) { .recap-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* ===== 🏮 民心 ===== */
+.support-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 4px; white-space: nowrap; }
+.support-high { background: #e3f4e8; color: #1f6b3c; }
+.support-mid { background: #f3ecd9; color: #6c5740; }
+.support-low { background: #fdecd2; color: #a0560b; }
+.support-danger { background: #fbe0dc; color: #a82820; animation: supportPulse 1.4s ease-in-out infinite; }
+@keyframes supportPulse { 50% { box-shadow: 0 0 0 3px rgba(168,40,32,0.18); } }

@@ -10,6 +10,7 @@
   let setupFactionId = GameData.SCENARIOS[0].factions[0];
   let setupDifficulty = 'easy';
   let setupLifespan = true;
+  let setupSupport = true;
   let customOfficerCfg = GameEngine.getSavedCustomOfficer();
 
   let activeBattle = null;
@@ -278,6 +279,9 @@
 
     document.querySelectorAll('#lifespan-list .diff-btn').forEach(btn => {
       btn.classList.toggle('active', (btn.dataset.life === 'on') === setupLifespan);
+    });
+    document.querySelectorAll('#support-list .diff-btn').forEach(btn => {
+      btn.classList.toggle('active', (btn.dataset.support === 'on') === setupSupport);
     });
     document.querySelectorAll('#difficulty-list .diff-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.diff === setupDifficulty);
@@ -798,6 +802,7 @@
   function startGame(newState, isFirstLaunch = false) {
     state = newState;
     GameEngine.ensureLifespanState(state);
+    GameEngine.ensureSupportState(state);
     const cap = GameEngine.getCapital(state, state.playerFaction);
     selectedCityId = cap ? cap.id : GameData.CITIES[0].id;
     currentTab = 'domestic';
@@ -922,8 +927,9 @@
 
     document.getElementById('panel-city-flag').style.background = owner ? owner.color : '#888';
     document.getElementById('panel-city-name').textContent = `${city.name}（${city.region}）`;
-    document.getElementById('panel-city-owner').textContent = isPlayerCity
-      ? `${owner.name}・可行動 ${readyOffs.length}/${offs.length} 位`
+    const sup = isPlayerCity ? GameEngine.describeSupport(state, city) : null;
+    document.getElementById('panel-city-owner').innerHTML = isPlayerCity
+      ? `${owner.name}・可行動 ${readyOffs.length}/${offs.length} 位${sup ? `<span class="support-pill support-${sup.level}" title="${sup.label}：收入 ${sup.incomePct >= 0 ? '+' : ''}${sup.incomePct}%">民心 ${sup.value}</span>` : ''}`
       : `${owner.name}領地${isAlly ? '【同盟】' : ''}`;
     document.getElementById('panel-city-tier').textContent = city.tier;
 
@@ -1031,6 +1037,11 @@
       { id: 'draft',    icon: '🛡️', title: '徵募士兵', desc: '招募新兵壯大軍勢，會略降士氣（看魅力）', cost: '220金 300糧', sortKey: 'cha' },
       { id: 'train',    icon: '🔥', title: '訓練部隊', desc: '嚴格操練大幅提高士氣與戰力（看統率）', cost: '120 糧', sortKey: 'lea' }
     ];
+    const sup = GameEngine.describeSupport(state, city);
+    if (sup) {
+      items.find(it => it.id === 'draft').desc = '招募新兵壯大軍勢，會略降士氣與民心（看魅力）';
+      items.push({ id: 'relief', icon: '🏮', title: '減稅安民', desc: `減免賦稅、撫慰百姓，提高民心（目前 ${sup.value}・${sup.label}；看政治）`, cost: '200 金', sortKey: 'pol' });
+    }
 
     const built = GameEngine.getCityBuildings(city);
     const maxB = GameEngine.getMaxBuildings(city);
@@ -1082,7 +1093,8 @@
       commerce: { gold: 120, food: 0,   statKey: 'comm',    statLabel: '商業' },
       defense:  { gold: 150, food: 0,   statKey: 'defense', statLabel: '城防' },
       draft:    { gold: 220, food: 300, statKey: 'troops',  statLabel: '兵力' },
-      train:    { gold: 0,   food: 120, statKey: 'morale',  statLabel: '士氣' }
+      train:    { gold: 0,   food: 120, statKey: 'morale',  statLabel: '士氣' },
+      relief:   { gold: 200, food: 0,   statKey: 'support', statLabel: '民心' }
     };
 
     container.querySelectorAll('[data-dom]').forEach(btn => {
@@ -4121,6 +4133,7 @@
             <li><strong>探索／登庸</strong>：去城郊尋找諸葛亮、趙雲等在野名將收歸麾下！</li>
             <li><strong>怕點太累？</strong>直接按上方 <strong>⚡ 一鍵內政</strong> 或勾選「委任太守」，系統會自動幫你建設！</li>
             <li><strong>城池一多</strong>，可以到「☰ 更多 → 🚩 軍團」把幾座城交給一位都督，自動內政、調兵和出征。</li>
+            <li><strong>民心</strong>（城名下方的數字）：徵兵、剛打下的城、斷糧都會讓民心下降。民心太低收入會減少，低於 20 還可能發生民變。可以用「🏮 減稅安民」或派政治高的武將當太守來提高。（開局時可以把民心關掉。）</li>
           </ul>
         `
       },
@@ -5068,10 +5081,17 @@
         renderSetupScreen();
       });
     });
+    document.querySelectorAll('#support-list .diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        setupSupport = btn.dataset.support === 'on';
+        renderSetupScreen();
+      });
+    });
 
     document.getElementById('btn-launch-game').addEventListener('click', () => {
       SoundFX.drum();
-      const newState = GameEngine.createNewGame(setupScenarioId, setupFactionId, setupDifficulty, customOfficerCfg, { lifespan: setupLifespan });
+      const newState = GameEngine.createNewGame(setupScenarioId, setupFactionId, setupDifficulty, customOfficerCfg, { lifespan: setupLifespan, support: setupSupport });
       GameEngine.autoSave(newState);
       startGame(newState, true);
     });

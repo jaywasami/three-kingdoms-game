@@ -290,6 +290,9 @@ window.GameEngine = (function () {
     } else {
       initLifespanForNewGame(state);
     }
+    // 民心（開局可關閉）
+    state.supportOn = gameOpts.support !== false;
+    ensureSupportState(state);
     ensureRecapState(state);
 
     return state;
@@ -1061,6 +1064,7 @@ window.GameEngine = (function () {
       const gain = Math.min(rawGain, cap - city.troops);
       city.troops += gain;
       city.morale = clamp(city.morale - 4, 25, 100);
+      changeSupport(state, city, -2);
       off.acted = true; off.merit += 12;
       return { ok: true, msg: `${off.name} 廣募壯丁，${city.name} 新增士兵 +${gain.toLocaleString()} 人${barracksMul > 1 ? '（大兵營加成）' : ''}！` };
     }
@@ -1072,6 +1076,15 @@ window.GameEngine = (function () {
       city.morale = clamp(city.morale + gain, 0, 100);
       off.acted = true; off.merit += 10;
       return { ok: true, msg: `${off.name} 嚴格操練三軍，${city.name} 士氣提升 +${gain}（目前 ${city.morale}）！` };
+    }
+    if (type === 'relief') {
+      if (!state.supportOn) return { ok: false, msg: '本局沒有開啟民心。' };
+      if (city.gold < 200) return { ok: false, msg: '城中金錢不足（需要 200 金）。' };
+      city.gold -= 200;
+      const gain = Math.round((8 + off.pol * 0.1 + off.cha * 0.04) * skillMul * gBonus.domMul);
+      changeSupport(state, city, gain);
+      off.acted = true; off.merit += 10;
+      return { ok: true, msg: `${off.name} 減免賦稅、撫慰百姓，${city.name} 民心 +${gain}（目前 ${city.support}）！` };
     }
     return { ok: false, msg: '未知的內政指令。' };
   }
@@ -1098,11 +1111,16 @@ window.GameEngine = (function () {
 
     // 讓各武將依專長排序執行最適合的事務，並檢查糧草是否夠士兵吃，避免斷糧！
     let done = 0;
+    const watchSupport = state.supportOn && city.owner === state.playerFaction;
+    let reliefDone = false;
     ready.forEach(off => {
       const safeFood = Math.max(480, Math.round(city.troops * 0.045 * 3) + 300);
-      const canDraft = draftCount < maxAutoDrafts && city.troops < troopCap && city.gold >= 220 && city.food >= safeFood;
+      const canDraft = draftCount < maxAutoDrafts && city.troops < troopCap && city.gold >= 220 && city.food >= safeFood && (!watchSupport || city.support >= 45);
       let chosen = null;
-      if (policy === 'domestic') {
+      if (watchSupport && !reliefDone && city.support < 50 && city.gold >= 200) {
+        chosen = 'relief';
+        reliefDone = true;
+      } else if (policy === 'domestic') {
         if (city.agri < 175 && city.gold >= 120 && city.agri <= city.comm + 8) chosen = 'farm';
         else if (city.comm < 175 && city.gold >= 120) chosen = 'commerce';
         else if (city.defense < 155 && city.gold >= 150) chosen = 'defense';
@@ -1219,6 +1237,7 @@ window.GameEngine = (function () {
     if (type === 'defense') return `城防 +${Math.round((7 + (off.pol * 0.08 + off.lea * 0.07)) * (off.skill === 'tiebi' ? 1.35 : 1.0))}`;
     if (type === 'draft') return `士兵 +${Math.round((650 + off.cha * 9 + off.lea * 4) * skillMul).toLocaleString()}`;
     if (type === 'train') return `士氣 +${Math.round(9 + off.lea * 0.12 + off.war * 0.06)}`;
+    if (type === 'relief') return `民心 +${Math.round((8 + off.pol * 0.1 + off.cha * 0.04) * skillMul)}`;
     return '';
   }
 
@@ -2076,6 +2095,7 @@ window.GameEngine = (function () {
       if (atkFaction === state.playerFaction) {
         state.stats.citiesCaptured++;
         state.factions[atkFaction].reputation += 6;
+        if (state.supportOn) toCity.support = CONQUERED_SUPPORT;
       }
 
       addChronicle(state, `【攻克名城】${state.factions[atkFaction].name} 大軍攻陷 ${state.factions[oldOwner].name} 的【${toCity.name}】！`);
@@ -2103,6 +2123,8 @@ window.GameEngine = (function () {
       }
 
       addChronicle(state, `【堅守城池】${state.factions[defFaction].name} 成功擊退 ${state.factions[atkFaction].name} 對【${toCity.name}】的進攻！`);
+      if (defFaction === state.playerFaction) changeSupport(state, toCity, 2);
+      if (atkFaction === state.playerFaction) changeSupport(state, fromCity, -3);
     }
 
     // 戰勝時有機會繳獲敵軍出戰武將身上的名器寶物！
@@ -3176,6 +3198,98 @@ window.GameEngine = (function () {
   // ==================== 電腦勢力戰略 AI（調兵前線・聯合出兵・聯合抗衡玩家・計謀外交） ====================
   const AI_SCHEME_NAMES = { fire: '火計', burn_food: '燒糧', rumor: '流言', discord: '離間' };
 
+  // ==================== 🏮 民心與民變 ====================
+  const CONQUERED_SUPPORT = 35;
+  const SUPPORT_REVOLT_LINE = 20;
+
+  function ensureSupportState(state) {
+    if (state.supportOn === undefined) state.supportOn = true;
+    Object.values(state.cities).forEach(c => {
+      if (typeof c.support !== 'number' || !isFinite(c.support)) c.support = 60;
+    });
+  }
+
+  function changeSupport(state, city, delta) {
+    if (!state.supportOn || !city || !delta) return;
+    if (typeof city.support !== 'number') city.support = 60;
+    city.support = clamp(Math.round(city.support + delta), 0, 100);
+  }
+
+  // 民心 60 時收入不變；民心越高收入越多（最多 +20%），越低越少（最少 -30%）
+  function getSupportIncomeMul(state, c) {
+    if (!state.supportOn) return 1;
+    const sp = typeof c.support === 'number' ? c.support : 60;
+    return clamp(0.7 + sp * 0.005, 0.7, 1.2);
+  }
+
+  // 民心自然會慢慢回到「安定值」：太守政治越高、稱帝之後，安定值越高
+  function getSupportTarget(state, c) {
+    const gov = c.governorId ? state.officers[c.governorId] : null;
+    let target = 55 + (gov ? clamp(Math.round((gov.pol - 60) / 2), -5, 15) : 0);
+    if (state.imperial && c.owner === state.playerFaction) target += 5;
+    return target;
+  }
+
+  function describeSupport(state, c) {
+    if (!state.supportOn || !c) return null;
+    const sp = typeof c.support === 'number' ? c.support : 60;
+    const level = sp >= 70 ? 'high' : sp >= 45 ? 'mid' : sp >= SUPPORT_REVOLT_LINE ? 'low' : 'danger';
+    const label = { high: '安居樂業', mid: '平穩', low: '民怨漸起', danger: '民變邊緣' }[level];
+    return { value: sp, level, label, target: getSupportTarget(state, c), incomePct: Math.round((getSupportIncomeMul(state, c) - 1) * 100) };
+  }
+
+  function processSupport(state, isHarvest, reports) {
+    if (!state.supportOn) return;
+    ensureSupportState(state);
+    const pf = state.playerFaction;
+    const hard = state.difficulty === 'hard';
+    getFactionCities(state, pf).forEach(c => {
+      // 慢慢回到安定值（低於安定值每月回升最多 3 點，高於則每月回落最多 2 點）
+      const target = getSupportTarget(state, c);
+      const diffV = target - c.support;
+      if (diffV > 0) c.support += Math.min(3, diffV);
+      else if (diffV < 0) c.support -= Math.min(2, -diffV);
+      if (isHarvest) changeSupport(state, c, 3);
+      if (c.food === 0 && c.troops > 500) changeSupport(state, c, -5);
+      // 低民心提醒（跌破 30 時提醒一次，回到 40 以上才會再提醒）
+      if (c.support < 30 && !c.supportWarned) {
+        c.supportWarned = true;
+        reports.push({ icon: '😠', type: 'bad', text: `【${c.name}】民心只剩 ${c.support}，百姓怨聲載道！收入減少，低於 ${SUPPORT_REVOLT_LINE} 可能發生民變。可以讓武將執行「減稅安民」，或派政治高的武將當太守。` });
+      } else if (c.support >= 40) {
+        c.supportWarned = false;
+      }
+      // 民變
+      if (c.support < SUPPORT_REVOLT_LINE && Math.random() < 0.3) {
+        const lostT = Math.round(c.troops * 0.15);
+        const lostG = Math.round(c.gold * 0.3);
+        c.troops -= lostT;
+        c.gold -= lostG;
+        c.morale = Math.max(20, c.morale - 10);
+        c.support = Math.min(100, c.support + 12);
+        const severe = hard && c.support < SUPPORT_REVOLT_LINE + 5 && c.troops < 3000 && Math.random() < 0.5;
+        if (severe && getFactionCities(state, pf).length > 1) {
+          const takers = c.adj.map(n => state.cities[n]).filter(n => n && n.owner && n.owner !== pf && state.factions[n.owner])
+            .map(n => n.owner);
+          if (takers.length > 0) {
+            const fid = takers[randInt(0, takers.length - 1)];
+            const rest = getFactionCities(state, pf).filter(x => x.id !== c.id);
+            const dest = rest.sort((a, b) => b.troops - a.troops)[0];
+            getCityOfficers(state, c.id).forEach(o => { o.cityId = dest.id; });
+            if (c.governorId) c.governorId = null;
+            c.owner = fid;
+            c.delegated = false;
+            c.support = 50;
+            addChronicle(state, `【民變失城】${c.name} 百姓揭竿而起，城中豪強開城投降 ${state.factions[fid].name}！`);
+            reports.push({ icon: '🔥', type: 'bad', text: `【${c.name}】爆發大規模民變！城中豪強趁亂開城，投降了 ${state.factions[fid].name}。我方武將已撤往【${dest.name}】。` });
+            return;
+          }
+        }
+        addChronicle(state, `【民變】${c.name} 百姓不堪重負，揭竿而起！`);
+        reports.push({ icon: '🔥', type: 'bad', text: `【${c.name}】發生民變！兵力 -${lostT.toLocaleString()}、金錢 -${lostG.toLocaleString()}、士氣 -10。${hard ? '（困難難度：民心太低、守軍太少時，城池可能被豪強獻給敵人！）' : ''}` });
+      }
+    });
+  }
+
   // ==================== 📖 霸業回顧：記錄一局的大事與戰績 ====================
   const CITY_MILESTONES = [5, 10, 14, 20];
 
@@ -3513,6 +3627,7 @@ window.GameEngine = (function () {
       state.factions[pf].reputation += 6;
       atkIds.forEach(id => { if (state.officers[id]) state.officers[id].merit = (state.officers[id].merit || 0) + 30; });
       cp.cityIds.push(t.id);
+      if (state.supportOn) t.support = CONQUERED_SUPPORT;
       let tail = '';
       if (cp.policy === 'target' && t.id === cp.targetCityId) {
         cp.policy = 'defend';
@@ -3522,6 +3637,7 @@ window.GameEngine = (function () {
       reports.push({ icon: '🚩', type: 'good', section: 'corps', text: `${cp.name}（${who}）攻下 ${defName} 的【${t.name}】！${res.destroyed ? `${defName} 就此滅亡！` : ''}${tail}` });
     } else {
       state.stats.battlesLost++;
+      changeSupport(state, opt.lead.city, -3);
       reports.push({ icon: '🚩', type: 'bad', section: 'corps', text: `${cp.name}（${who}）進攻 ${defName} 的【${t.name}】失利，殘兵退回【${opt.lead.city.name}】。` });
     }
   }
@@ -4058,8 +4174,9 @@ window.GameEngine = (function () {
       const impMul = (isPlayerCity && state.imperial) ? 1.15 : 1.0;
       const mktMul = hasBuilding(c, 'market') ? 1.45 : 1.0;
       const grnMul = hasBuilding(c, 'granary') ? 1.45 : 1.0;
-      const goldGain = Math.round((105 + c.comm * 4.4) * (isTaxSeason ? 1.5 : 0.78) * mul * impMul * mktMul);
-      const foodGain = Math.round((isHarvest ? (460 + c.agri * 12.5) : (165 + c.agri * 3.8)) * mul * impMul * grnMul);
+      const supMul = isPlayerCity ? getSupportIncomeMul(state, c) : 1;
+      const goldGain = Math.round((105 + c.comm * 4.4) * (isTaxSeason ? 1.5 : 0.78) * mul * impMul * mktMul * supMul);
+      const foodGain = Math.round((isHarvest ? (460 + c.agri * 12.5) : (165 + c.agri * 3.8)) * mul * impMul * grnMul * supMul);
       const upkeep = Math.round(c.troops * 0.045);
       c.gold += goldGain;
       c.food = Math.max(0, c.food + foodGain - upkeep);
@@ -4085,6 +4202,9 @@ window.GameEngine = (function () {
         }
       }
     });
+
+    // 民心：每月變化與民變
+    processSupport(state, isHarvest, aiReports);
 
     // 武將壽命：成年登場、病重、過世與繼位、添丁
     processLifespan(state).forEach(r => aiReports.push(r));
@@ -4270,14 +4390,35 @@ window.GameEngine = (function () {
     const def = picks[randInt(0, picks.length - 1)];
     const city = cities[randInt(0, cities.length - 1)];
     const built = def.build(state, api, city);
+    if (state.supportOn) addSupportToChoices(def, built);
     state.recentRandomEvents = { ...recent, [def.id]: state.turn };
     return { id: def.id, kind: 'random', mood: def.mood, cityId: city.id, ...built };
+  }
+
+  // 天下奇聞對民心的影響：壞事不處理民心大跌，處理了民心小升
+  function addSupportToChoices(def, built) {
+    (built.choices || []).forEach(ch => {
+      let d = 0;
+      const lb = ch.label || '';
+      if (def.mood === 'bad') d = /不處理|置之不理/.test(lb) ? -8 : 3;
+      else if (/減免賦稅/.test(lb)) d = 8;
+      else if (/歸鄉/.test(lb)) d = 4;
+      else if (/收容/.test(lb)) d = 5;
+      else if (/拒於城外/.test(lb)) d = -5;
+      if (!d) return;
+      ch.supportDelta = d;
+      ch.desc = `${ch.desc}、民心 ${d > 0 ? '+' : ''}${d}`;
+    });
   }
 
   function applyEventChoice(state, eventObj, choiceIdx) {
     const choice = eventObj.choices[choiceIdx];
     if (!choice) return '';
-    const msg = choice.effect(state, makeEventApi(state)) || '';
+    let msg = choice.effect(state, makeEventApi(state)) || '';
+    if (choice.supportDelta && eventObj.cityId && state.cities[eventObj.cityId]?.owner === state.playerFaction) {
+      changeSupport(state, state.cities[eventObj.cityId], choice.supportDelta);
+      msg += `（${state.cities[eventObj.cityId].name} 民心 ${choice.supportDelta > 0 ? '+' : ''}${choice.supportDelta}）`;
+    }
     addChronicle(state, `【${eventObj.title}】${msg}`);
     autoSave(state);
     return msg;
@@ -4507,6 +4648,8 @@ window.GameEngine = (function () {
     CORPS_POLICIES,
     MAX_CORPS,
     getRecap,
+    describeSupport,
+    ensureSupportState,
     exportSaveText,
     importSaveText,
     getExportFileName,
