@@ -1405,7 +1405,7 @@
     const html = `
       <div style="text-align:center;">
         ${PortraitKit.renderPortraitHtml(o, 'xl')}
-        <h2 style="font-size:24px;margin-bottom:4px;">${o.name}</h2>
+        <h2 style="font-size:24px;margin-bottom:4px;">${o.name}${(() => { const h = GameEngine.getDesignatedHeir(state, state.playerFaction); return h && h.id === o.id ? ' <span class="age-pill" style="background:#fff3c4;border-color:#c6963c;">👑 繼承人</span>' : ''; })()}</h2>
         <div style="font-size:13px;color:#7b6650;margin-bottom:8px;">
           所屬：<strong>${facName}</strong> ｜ 所在：<strong>${cityName}</strong> ｜ 擅長兵種：<strong>${tr.icon} ${tr.name}</strong>${!life.gone && life.tag ? ` ｜ 年齡：<strong>${life.tag}</strong>` : ''}
         </div>
@@ -1443,6 +1443,21 @@
         text: '💎 為他裝備／更換寶物',
         cls: 'btn-primary',
         onClick: () => openTreasuryModal(o.id)
+      });
+    }
+    const lifeOn = state.lifespanOn !== false;
+    const isLeader = state.factions[state.playerFaction]?.leaderId === o.id;
+    const curHeir = GameEngine.getDesignatedHeir(state, state.playerFaction);
+    if (lifeOn && isMine && !isLeader && (!curHeir || curHeir.id !== o.id)) {
+      btns.push({
+        text: '👑 立為繼承人',
+        cls: 'btn-outline',
+        onClick: () => {
+          const r = GameEngine.setHeir(state, o.id);
+          SoundFX.click();
+          showToast(r.ok ? `👑 ${r.msg}` : `⚠️ ${r.msg}`, 3500);
+          if (r.ok) { GameEngine.autoSave(state); openOfficerBioModal(o.id); }
+        }
       });
     }
     if (isPrison) {
@@ -3648,7 +3663,7 @@
   }
 
   function openEncyclopediaModal() {
-    const all = Object.values(state.officers).sort((a, b) => (b.lea + b.war + b.int) - (a.lea + a.war + a.int));
+    const all = Object.values(state.officers).filter(o => !GameEngine.describeOfficerLife(state, o).hidden).sort((a, b) => (b.lea + b.war + b.int) - (a.lea + a.war + a.int));
     const missingTK = GameData.OFFICERS.filter(o => !state.officers[o.id]).length;
     const html = `
       <div class="ency-pack-banner">
@@ -3922,11 +3937,11 @@
     download();
   }
 
-  // ==================== 3 步新手導覽 ====================
+  // ==================== 新手導覽 ====================
   function openOnboardingGuide(stepIdx = 0) {
     const steps = [
       {
-        title: '新手導覽（1/3）：認識地圖與城池',
+        title: '認識地圖與城池',
         html: `
           <p>歡迎成為一方諸侯！你的目標是<strong>攻下地圖上全部 20 座名城，統一天下</strong>。</p>
           <p>也可以提早獲勝：<strong>擁有 14 座城並稱帝（霸業勝利）</strong>，或讓<strong>其他勢力全部投降或滅亡（天下歸心）</strong>。</p>
@@ -3937,7 +3952,7 @@
         `
       },
       {
-        title: '新手導覽（2/3）：內政、徵兵與懶人一鍵委任',
+        title: '內政、徵兵與懶人一鍵委任',
         html: `
           <p>每個月（一回合），城裡的每位武將都可以執行 1 次任務：</p>
           <ul style="margin:10px 0 0 20px;line-height:1.9;">
@@ -3948,7 +3963,7 @@
         `
       },
       {
-        title: '新手導覽（3/3）：出征、單挑與存檔',
+        title: '出征、單挑與存檔',
         html: `
           <ul style="margin:6px 0 0 20px;line-height:1.9;">
             <li>點選右側「<strong>軍事 → 派兵出征</strong>」，挑好武將與兵種（騎剋弓、弓剋步、步剋騎）即可發動攻城戰！</li>
@@ -3956,8 +3971,33 @@
             <li>按右上角「<strong>結束回合 ▶</strong>」會推進月份並<strong>自動存檔</strong>，打大仗前也歡迎善用「💾 存讀檔」。</li>
           </ul>
         `
+      },
+      {
+        title: '武將會變老，記得安排接班人',
+        html: `
+          <p>武將的名字旁邊會顯示<strong>年紀</strong>，年紀隨著遊戲時間增加。（開局時可以把「武將壽命」關掉。）</p>
+          <ul style="margin:10px 0 0 20px;line-height:1.9;">
+            <li>過了 55 歲，<strong>武力</strong>會慢慢下降；智力不會下降。</li>
+            <li>武將過世前大約一年，結束回合時會跳出「🤒 <strong>身染重病</strong>」的提醒。</li>
+            <li>君主過世後由繼承人接位，遊戲繼續。點武將頭像打開介紹，按「👑 <strong>立為繼承人</strong>」就能自己指定。</li>
+            <li>年紀小的名將（例如 190 年的諸葛亮）會在 14 歲時先出現在名將錄，16 歲才正式登場。</li>
+            <li>賜婚聯姻的夫妻會生兒育女，孩子大約 8 年後長大，成為新武將。</li>
+          </ul>
+        `
+      },
+      {
+        title: '天下奇聞：好事壞事都會發生',
+        html: `
+          <p>平均大約<strong>每 3 個月</strong>，你的某座城會發生一件事：</p>
+          <ul style="margin:10px 0 0 20px;line-height:1.9;">
+            <li>🎊 <strong>天下奇聞</strong>：豐收、商隊、名士來訪等好事。</li>
+            <li>⚠️ <strong>地方急報</strong>：旱災、瘟疫、山賊等壞事。可以選擇花錢處理來減少損失，或是不處理省下錢。</li>
+            <li>📜 <strong>歷史事件</strong>：官渡之戰、草船借箭等，只有符合歷史情境時才會發生。</li>
+          </ul>
+        `
       }
     ];
+    steps.forEach((st, i) => { st.title = `新手導覽（${i + 1}/${steps.length}）：${st.title}`; });
 
     const s = steps[stepIdx];
     const buttons = [];

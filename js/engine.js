@@ -2801,6 +2801,7 @@ window.GameEngine = (function () {
   const CHILD_NAMES_MALE = ['興', '統', '平', '承', '恪', '抗', '績', '緒', '勇', '武', '信', '昭', '翊', '衡', '睿', '揚', '雄', '烈', '毅', '德', '謙', '琮', '岳', '淵', '廣', '遠', '靖', '禮', '誠', '朗', '峻', '彥', '璋', '霸', '肅', '曠'];
   const CHILD_NAMES_FEMALE = ['姬', '華', '鳳', '蓉', '婉', '瑤', '月', '霜', '鸞', '蕙', '琳', '嫣', '綺', '雪', '瑛', '蘭', '萱', '玥'];
   const ADULT_AGE = 16;           // 成年登場年齡
+  const TEEN_AGE = 14;
   const CHILD_GROW_YEARS = 8;     // 遊戲中孩子長大所需年數（比現實快，才來得及在一場遊戲裡登場）
 
   function isOfficerGone(o) {
@@ -2885,7 +2886,15 @@ window.GameEngine = (function () {
   function describeOfficerLife(state, o) {
     if (!o) return { tag: '', short: '', gone: false };
     if (o.factionId === '__dead__') return { tag: `已故（${o.diedYear || '?'} 年，享年 ${o.diedAge || '?'} 歲）`, short: '已故', gone: true };
-    if (o.factionId === '__minor__') return { tag: o.debutYear ? `年少（約 ${o.debutYear} 年成年登場）` : '年少', short: '年少', gone: true };
+    if (o.factionId === '__minor__') {
+      const mAge = getOfficerAge(state, o);
+      // 歷史名將 14 歲前不露面；遊戲中出生的子女一直看得到
+      const hidden = !String(o.id).startsWith('kid_') && mAge !== null && mAge < TEEN_AGE;
+      const tag = mAge !== null
+        ? `少年（${mAge} 歲${o.debutYear ? `，約 ${o.debutYear} 年出仕` : ''}）`
+        : (o.debutYear ? `年少（約 ${o.debutYear} 年成年登場）` : '年少');
+      return { tag, short: '少年', gone: true, hidden, age: mAge };
+    }
     const age = getOfficerAge(state, o);
     if (age === null) return { tag: '', short: '', gone: false };
     return { tag: `${age} 歲${o.ill ? '（🤒 病重）' : ''}`, short: `${age}歲${o.ill ? '🤒' : ''}`, age, ill: !!o.ill, gone: false };
@@ -2985,7 +2994,27 @@ window.GameEngine = (function () {
   }
 
   // 選出繼承人：子女 → 結義兄弟 → 官位最高、功勳最多的武將 → 宗室子弟
+  function getDesignatedHeir(state, fid) {
+    const fac = state.factions[fid];
+    const h = fac && fac.heirId ? state.officers[fac.heirId] : null;
+    if (!h || h.factionId !== fid || isOfficerGone(h) || h.id === fac.leaderId) return null;
+    return h;
+  }
+
+  function setHeir(state, officerId) {
+    const pf = state.playerFaction;
+    const fac = state.factions[pf];
+    const o = state.officers[officerId];
+    if (!fac || !o || o.factionId !== pf || isOfficerGone(o)) return { ok: false, msg: '只能指定我方的武將。' };
+    if (o.id === fac.leaderId) return { ok: false, msg: '主公本人不必指定。' };
+    fac.heirId = o.id;
+    addChronicle(state, `【冊立繼承人】${o.name} 被立為繼承人。`);
+    return { ok: true, msg: `已立 ${o.name} 為繼承人！主公百年之後由他接掌大業。` };
+  }
+
   function pickHeir(state, fid, deadId) {
+    const designated = getDesignatedHeir(state, fid);
+    if (designated && designated.id !== deadId) return designated;
     const cand = getFactionOfficers(state, fid).filter(o => o.id !== deadId && !isOfficerGone(o));
     const kids = getOfficerChildren(state, deadId).filter(o => o.factionId === fid);
     if (kids.length > 0) return kids.sort((a, b) => (a.birthYear || 0) - (b.birthYear || 0))[0];
@@ -3018,6 +3047,7 @@ window.GameEngine = (function () {
       isNewRelative = true;
     }
     fac.leaderId = heir.id;
+    fac.heirId = null;
     heir.loyalty = 100;
     const facLabelBefore = fac.name;
     const oldName = fac.baseName || fac.name;
@@ -3077,6 +3107,18 @@ window.GameEngine = (function () {
       if (o.factionId === '__dead__') return;
       // 成年登場
       if (o.factionId === '__minor__') {
+        const mAge = getOfficerAge(state, o);
+        if (!o.teenNoticed && mAge === TEEN_AGE && !String(o.id).startsWith('kid_') && !(o.debutYear && state.year >= o.debutYear)) {
+          o.teenNoticed = true;
+          const parent = getOfficerParentIds(o).map(id => state.officers[id]).find(p => p && !isOfficerGone(p));
+          const toMe = parent ? parent.factionId === pf : o.debutFactionId === pf;
+          const dc = state.cities[o.debutCityId];
+          if (toMe) {
+            reports.push({ icon: '🌱', type: 'good', section: 'people', text: `少年 ${o.name}（${mAge} 歲）才名漸顯，大約 ${o.debutYear} 年長大後就會加入我軍！` });
+          } else if (!parent && dc && dc.owner === pf && !(o.debutFactionId && getFactionCities(state, o.debutFactionId).length > 0)) {
+            reports.push({ icon: '🌱', type: 'info', section: 'people', text: `我方【${dc.name}】有位少年 ${o.name}（${mAge} 歲）才名漸顯，大約 ${o.debutYear} 年就能前往登庸。` });
+          }
+        }
         if (o.debutYear && state.year >= o.debutYear) {
           const r = debutOfficer(state, o);
           if (r.mine) {
@@ -3095,7 +3137,7 @@ window.GameEngine = (function () {
         if (o.factionId === pf) {
           const isLeader = state.factions[pf]?.leaderId === o.id;
           reports.push({ icon: '🤒', type: 'bad', section: 'people', text: isLeader
-            ? `主公 ${o.name}（${state.year - o.birthYear} 歲）身染重病，恐怕時日無多……請及早培養繼承人（子女、結義兄弟或高官武將）。`
+            ? `主公 ${o.name}（${state.year - o.birthYear} 歲）身染重病，恐怕時日無多……${getDesignatedHeir(state, pf) ? `已立 ${getDesignatedHeir(state, pf).name} 為繼承人。` : '尚未指定繼承人！可在武將介紹按「👑 立為繼承人」，否則依序由子女、結義兄弟或高官武將接位。'}`
             : `${o.name}（${state.year - o.birthYear} 歲）身染重病，恐怕撐不過一年，請及早安排接班的武將。` });
         }
       }
@@ -4032,6 +4074,8 @@ window.GameEngine = (function () {
     getOfficerAge,
     isOfficerGone,
     getOfficerChildren,
+    setHeir,
+    getDesignatedHeir,
     exportSaveText,
     importSaveText,
     getExportFileName,
