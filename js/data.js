@@ -1441,6 +1441,223 @@ window.GameData = (function () {
     }
   ];
 
+  // ==================== 武將軼事（和天下奇聞共用「約每 3 個月一件」的頻率） ====================
+  // build 回傳 null 代表目前沒有適合的武將，這次就改抽別的事件
+  const notLeader = (api) => api.myOfficers().filter(o => o.id !== api.leaderId());
+  const sameCityPairs = (api, filter) => {
+    const offs = notLeader(api).filter(filter || (() => true));
+    const pairs = [];
+    offs.forEach((a, i) => offs.slice(i + 1).forEach(b => { if (a.cityId && a.cityId === b.cityId) pairs.push([a, b]); }));
+    return pairs;
+  };
+  const OFFICER_EVENTS = [
+    {
+      id: 'off_feud', mood: 'bad',
+      build: (state, api) => {
+        const pairs = sameCityPairs(api, o => o.war >= 65 || o.int >= 75);
+        if (pairs.length === 0) return null;
+        const [a, b] = api.pick(pairs);
+        return {
+          title: '將帥失和', cityId: a.cityId,
+          text: `${a.name} 與 ${b.name} 為了軍中功勞分配吵得面紅耳赤，雙方都來找主公評理。`,
+          choices: [
+            { label: `支持 ${a.name}`, desc: `${a.name} 忠誠 +8、${b.name} 忠誠 -12`, effect: () => { a.loyalty = Math.min(100, a.loyalty + 8); b.loyalty = Math.max(30, b.loyalty - 12); return `${a.name} 感激主公，${b.name} 則悶悶不樂。`; } },
+            { label: `支持 ${b.name}`, desc: `${b.name} 忠誠 +8、${a.name} 忠誠 -12`, effect: () => { b.loyalty = Math.min(100, b.loyalty + 8); a.loyalty = Math.max(30, a.loyalty - 12); return `${b.name} 感激主公，${a.name} 則悶悶不樂。`; } },
+            { label: '設宴調停（200 金）', desc: '兩人忠誠各 +3', effect: (st) => { const c = st.cities[a.cityId]; if (!c || c.gold < 200) return '軍資不足，只能各打五十大板，兩人心中仍有疙瘩。'; c.gold -= 200; a.loyalty = Math.min(100, a.loyalty + 3); b.loyalty = Math.min(100, b.loyalty + 3); return `主公設宴調停，${a.name} 與 ${b.name} 握手言和。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_merit', mood: 'mixed',
+      build: (state, api) => {
+        const cand = notLeader(api).filter(o => (o.merit || 0) >= 150 && o.loyalty < 96);
+        if (cand.length === 0) return null;
+        const o = api.pick(cand);
+        return {
+          title: '功高請賞', cityId: o.cityId,
+          text: `${o.name} 累積了 ${o.merit} 點功勳，私下表示希望主公能論功行賞。`,
+          choices: [
+            { label: '賞賜黃金（500 金）', desc: `${o.name} 忠誠 +15`, effect: (st) => { const c = st.cities[o.cityId]; if (!c || c.gold < 500) { o.loyalty = Math.max(30, o.loyalty - 5); return `城中金錢不足，${o.name} 有些失望（忠誠 -5）。`; } c.gold -= 500; o.loyalty = Math.min(100, o.loyalty + 15); return `${o.name} 受賞後感激涕零（忠誠 +15）！`; } },
+            { label: '當眾表揚', desc: `${o.name} 忠誠 +6、名聲 +3`, effect: (st) => { o.loyalty = Math.min(100, o.loyalty + 6); st.factions[st.playerFaction].reputation += 3; return `主公當眾表揚 ${o.name}，軍中傳為美談。`; } },
+            { label: '婉言推辭', desc: `${o.name} 忠誠 -10`, effect: () => { o.loyalty = Math.max(30, o.loyalty - 10); return `${o.name} 嘴上不說，心裡卻有些不滿（忠誠 -10）。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_retire', mood: 'mixed',
+      build: (state, api) => {
+        const cand = notLeader(api).filter(o => { const ag = api.age(o); return ag !== null && ag >= 62; });
+        if (cand.length === 0) return null;
+        const o = api.pick(cand);
+        return {
+          title: '告老還鄉', cityId: o.cityId,
+          text: `年過六旬的 ${o.name}（${api.age(o)} 歲）上書，說自己年事已高，想要辭官回鄉安享晚年。`,
+          choices: [
+            { label: '准他回鄉', desc: `${o.name} 離開我軍、名聲 +5`, effect: (st) => { o.factionId = null; o.loyalty = 70; st.factions[st.playerFaction].reputation += 5; Object.values(st.cities).forEach(c => { if (c.governorId === o.id) c.governorId = null; }); return `主公親自送 ${o.name} 出城，天下稱頌主公仁厚（名聲 +5）。`; } },
+            { label: '重金挽留（300 金）', desc: `${o.name} 留下、忠誠 +5`, effect: (st) => { const c = st.cities[o.cityId]; if (!c || c.gold < 300) { o.loyalty = Math.max(30, o.loyalty - 8); return `留不住人也留不住心，${o.name} 勉強留下（忠誠 -8）。`; } c.gold -= 300; o.loyalty = Math.min(100, o.loyalty + 5); return `${o.name} 感念主公厚待，決定再效力幾年。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_sworn', mood: 'good',
+      build: (state, api) => {
+        const pairs = sameCityPairs(api, o => o.loyalty >= 70).filter(([a, b]) => !api.hasBond(a.id, b.id));
+        if (pairs.length === 0) return null;
+        const [a, b] = api.pick(pairs);
+        return {
+          title: '惺惺相惜', cityId: a.cityId,
+          text: `${a.name} 與 ${b.name} 並肩作戰多時，彼此欣賞，想請主公作見證結為異姓兄弟。`,
+          choices: [
+            { label: '成全他們', desc: '兩人結為義兄弟（同出征時有合擊加成）、忠誠各 +5', effect: () => { api.addBond(a.id, b.id, 'sworn', '義結金蘭'); a.loyalty = Math.min(100, a.loyalty + 5); b.loyalty = Math.min(100, b.loyalty + 5); return `${a.name} 與 ${b.name} 義結金蘭，誓同生死！`; } },
+            { label: '軍務繁忙，以後再說', desc: '沒有影響', effect: () => '兩人雖有些可惜，仍各自回到崗位。' }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_restless', mood: 'bad',
+      build: (state, api) => {
+        const cand = notLeader(api).filter(o => o.loyalty < 72);
+        if (cand.length === 0) return null;
+        const o = api.pick(cand);
+        return {
+          title: '心生去意', cityId: o.cityId,
+          text: `探子回報：${o.name}（忠誠 ${o.loyalty}）近來常獨自嘆氣，似乎有離開的念頭。`,
+          choices: [
+            { label: '重賞安撫（300 金）', desc: `${o.name} 忠誠 +15`, effect: (st) => { const c = st.cities[o.cityId]; if (!c || c.gold < 300) return '軍資不足，只能好言相勸。'; c.gold -= 300; o.loyalty = Math.min(100, o.loyalty + 15); return `${o.name} 收下賞賜，打消了離開的念頭（忠誠 +15）。`; } },
+            { label: '委以重任', desc: `${o.name} 忠誠 +8、功勳 +20`, effect: () => { o.loyalty = Math.min(100, o.loyalty + 8); o.merit = (o.merit || 0) + 20; return `${o.name} 受到重用，幹勁十足（忠誠 +8）。`; } },
+            { label: '隨他去吧', desc: `${o.name} 離開我軍、名聲 -2`, effect: (st) => { o.factionId = null; o.loyalty = 60; st.factions[st.playerFaction].reputation -= 2; Object.values(st.cities).forEach(c => { if (c.governorId === o.id) c.governorId = null; }); return `${o.name} 掛印而去，從此下落不明。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_spar', mood: 'mixed',
+      build: (state, api) => {
+        const pairs = sameCityPairs(api, o => o.war >= 75);
+        if (pairs.length === 0) return null;
+        const [a, b] = api.pick(pairs);
+        return {
+          title: '校場較技', cityId: a.cityId,
+          text: `${a.name}（武${a.war}）與 ${b.name}（武${b.war}）互不服氣，請求在校場比試武藝。`,
+          choices: [
+            { label: '准許比試', desc: '勝者武力 +1、全城士氣 +5', effect: (st) => { const win = Math.random() * (a.war + b.war) < a.war ? a : b; const lose = win === a ? b : a; win.war = Math.min(100, win.war + 1); lose.loyalty = Math.max(30, lose.loyalty - 2); const c = st.cities[a.cityId]; if (c) c.morale = Math.min(100, c.morale + 5); return `一番激戰後 ${win.name} 技高一籌（武力 +1），將士看得熱血沸騰（士氣 +5）！`; } },
+            { label: '禁止私鬥', desc: '沒有影響', effect: () => '主公下令禁止私鬥，兩人只好作罷。' }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_study', mood: 'good',
+      build: (state, api) => {
+        const cand = notLeader(api).filter(o => o.int < 80);
+        if (cand.length === 0) return null;
+        const o = api.pick(cand);
+        return {
+          title: '潛心向學', cityId: o.cityId,
+          text: `${o.name} 自覺學問不足，想要閉門讀書一段時間。`,
+          choices: [
+            { label: '購置典籍支持（250 金）', desc: `${o.name} 智力 +3、政治 +2`, effect: (st) => { const c = st.cities[o.cityId]; if (!c || c.gold < 250) return '城中金錢不足，只能借幾本書給他。'; c.gold -= 250; o.int = Math.min(100, o.int + 3); o.pol = Math.min(100, o.pol + 2); return `${o.name} 學有所成（智力 +3、政治 +2）！`; } },
+            { label: '軍務要緊', desc: `${o.name} 忠誠 -3`, effect: () => { o.loyalty = Math.max(30, o.loyalty - 3); return `${o.name} 只好放下書本（忠誠 -3）。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_tribute', mood: 'good',
+      build: (state, api) => {
+        const cand = notLeader(api);
+        if (cand.length === 0) return null;
+        const o = api.pick(cand);
+        const gold = api.randInt(300, 600);
+        return {
+          title: '部將獻金', cityId: o.cityId,
+          text: `${o.name} 在家鄉的族人變賣田產，湊了 ${gold} 金，託他獻給主公充作軍資。`,
+          choices: [
+            { label: '收入軍資', desc: `金錢 +${gold}`, effect: (st) => { const c = st.cities[o.cityId]; if (c) c.gold += gold; return `軍資 +${gold}！`; } },
+            { label: '原封退還', desc: `${o.name} 忠誠 +12、名聲 +3`, effect: (st) => { o.loyalty = Math.min(100, o.loyalty + 12); st.factions[st.playerFaction].reputation += 3; return `主公不取分毫，${o.name} 一族深受感動（忠誠 +12）。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_drunk', mood: 'bad',
+      build: (state, api) => {
+        const cand = notLeader(api).filter(o => o.war >= 80);
+        if (cand.length === 0) return null;
+        const o = api.pick(cand);
+        return {
+          title: '醉酒誤事', cityId: o.cityId,
+          text: `${o.name} 喝得酩酊大醉，鞭打士卒，城中軍心浮動。`,
+          choices: [
+            { label: '軍法處置', desc: `${o.name} 忠誠 -10、城中士氣 +5`, effect: (st) => { o.loyalty = Math.max(30, o.loyalty - 10); const c = st.cities[o.cityId]; if (c) c.morale = Math.min(100, c.morale + 5); return `軍紀嚴明，將士心服（士氣 +5），${o.name} 卻心生怨懟（忠誠 -10）。`; } },
+            { label: '從輕發落', desc: '城中士氣 -8', effect: (st) => { const c = st.cities[o.cityId]; if (c) c.morale = Math.max(20, c.morale - 8); return '主公不忍責罰，士卒私下多有怨言（士氣 -8）。'; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_slander', mood: 'bad',
+      build: (state, api) => {
+        const cand = notLeader(api).filter(o => (o.merit || 0) >= 80);
+        if (cand.length === 0) return null;
+        const o = api.pick(cand);
+        return {
+          title: '流言中傷', cityId: o.cityId,
+          text: `城中傳出流言，說 ${o.name} 暗中和敵國往來書信。是真是假，一時難辨。`,
+          choices: [
+            { label: '用人不疑', desc: `${o.name} 忠誠 +10`, effect: () => { o.loyalty = Math.min(100, o.loyalty + 10); return `主公一笑置之，${o.name} 感激萬分（忠誠 +10）。`; } },
+            { label: '暗中調查（150 金）', desc: '真相大白、沒有損失', effect: (st) => { const c = st.cities[o.cityId]; if (c) c.gold = Math.max(0, c.gold - 150); return `查明是敵國造謠，${o.name} 清白無辜。`; } },
+            { label: '疏遠他', desc: `${o.name} 忠誠 -15`, effect: () => { o.loyalty = Math.max(30, o.loyalty - 15); return `${o.name} 被冷落，心灰意冷（忠誠 -15）。`; } }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_recommend', mood: 'good',
+      build: (state, api) => {
+        const free = api.freeOfficers();
+        const cand = notLeader(api).filter(o => o.cha >= 70);
+        if (free.length === 0 || cand.length === 0) return null;
+        const o = api.pick(cand);
+        const f = free.sort((x, y) => (y.lea + y.war + y.int + y.pol) - (x.lea + x.war + x.int + x.pol))[0];
+        return {
+          title: '引薦賢才', cityId: o.cityId,
+          text: `${o.name} 說他有位舊識 ${f.name}（統${f.lea} 武${f.war} 智${f.int}）正在民間，願意替主公修書引薦。`,
+          choices: [
+            { label: '備禮相請（300 金）', desc: `${f.name} 加入我軍`, effect: (st) => { const c = st.cities[o.cityId]; if (!c || c.gold < 300) return '城中金錢不足，只能改日再請。'; c.gold -= 300; f.factionId = st.playerFaction; f.cityId = o.cityId; f.loyalty = 82; f.acted = true; return `${f.name} 感於誠意，前來投效！`; } },
+            { label: '不必了', desc: '沒有影響', effect: () => `${o.name} 只好作罷。` }
+          ]
+        };
+      }
+    },
+    {
+      id: 'off_mentor', mood: 'good',
+      build: (state, api) => {
+        if (!state.lifespanOn) return null;
+        const offs = notLeader(api);
+        const elders = offs.filter(o => { const ag = api.age(o); return ag !== null && ag >= 45 && (o.war >= 80 || o.int >= 85); });
+        const youth = offs.filter(o => { const ag = api.age(o); return ag !== null && ag <= 28; });
+        if (elders.length === 0 || youth.length === 0) return null;
+        const m = api.pick(elders);
+        const y = api.pick(youth);
+        const stat = m.war >= m.int ? 'war' : 'int';
+        const label = stat === 'war' ? '武力' : '智力';
+        return {
+          title: '收徒傳藝', cityId: y.cityId,
+          text: `老將 ${m.name}（${api.age(m)} 歲）看中年輕的 ${y.name}（${api.age(y)} 歲），想把一身本領傳授給他。`,
+          choices: [
+            { label: '促成師徒', desc: `${y.name} ${label} +3、兩人忠誠各 +3`, effect: () => { y[stat] = Math.min(100, y[stat] + 3); m.loyalty = Math.min(100, m.loyalty + 3); y.loyalty = Math.min(100, y.loyalty + 3); return `${y.name} 得到 ${m.name} 真傳（${label} +3）！`; } },
+            { label: '各司其職', desc: '沒有影響', effect: () => '兩人各自回到崗位。' }
+          ]
+        };
+      }
+    }
+  ];
+
   // ==================== 武將生卒年（依史書推估）：[出生年, 過世年, n=自然壽終／k=被殺戰死或卒年不詳] ====================
   // 「k」的武將在每局遊戲中改為隨機活到 60～75 歲，避免時間一到就莫名死去
   const OFFICER_LIFE = {
@@ -1598,6 +1815,7 @@ window.GameData = (function () {
     INITIAL_BONDS,
     OFFICER_LIFE,
     RANDOM_EVENTS,
+    OFFICER_EVENTS,
     OFFICER_PARENTS,
     FEMALE_OFFICER_IDS,
     QUESTS,

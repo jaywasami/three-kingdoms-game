@@ -5179,3 +5179,38 @@ button:active:not(:disabled) {
 .support-low { background: #fdecd2; color: #a0560b; }
 .support-danger { background: #fbe0dc; color: #a82820; animation: supportPulse 1.4s ease-in-out infinite; }
 @keyframes supportPulse { 50% { box-shadow: 0 0 0 3px rgba(168,40,32,0.18); } }
+
+/* ==================== 🏅 成就與歷屆戰績 ==================== */
+.ach-box { display: flex; flex-direction: column; gap: 10px; }
+.ach-progress { background: #fff8e6; border: 1px solid #e3c98f; border-radius: 10px; padding: 10px 12px; }
+.ach-progress-text { font-size: 15px; color: #4a3520; }
+.ach-progress-text strong { font-size: 22px; color: #b8860b; }
+.ach-bar { height: 8px; background: #eadcbc; border-radius: 6px; overflow: hidden; margin: 6px 0; }
+.ach-bar > div { height: 100%; background: linear-gradient(90deg, #d4a017, #b8860b); }
+.ach-hint { font-size: 12px; color: #7b6650; line-height: 1.5; }
+.ach-tabs { display: flex; gap: 6px; }
+.ach-tab { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #c9a96a; background: #fffaf0; color: #5a4128; font-weight: 700; cursor: pointer; }
+.ach-tab.active { background: #8b1a1a; color: #fff; border-color: #8b1a1a; }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ach-card { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; border: 1px solid #e3c98f; background: #fffdf6; }
+.ach-card.is-off { opacity: .55; filter: grayscale(.8); background: #f4efe4; }
+.ach-icon { font-size: 26px; line-height: 1; flex: none; }
+.ach-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ach-info strong { color: #4a3520; }
+.ach-info span { font-size: 12px; color: #6b5640; }
+.ach-info em { font-size: 11px; color: #b8860b; font-style: normal; }
+.ach-records { display: flex; flex-direction: column; gap: 6px; }
+.ach-rec { border-radius: 10px; padding: 8px 10px; border: 1px solid #e3c98f; background: #fffdf6; border-left: 5px solid #b8860b; }
+.ach-rec.is-lose { border-left-color: #777; background: #f4f1ec; }
+.ach-rec-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; color: #4a3520; }
+.ach-rec-sub { font-size: 12px; color: #7b6650; margin-top: 2px; }
+.ach-empty { padding: 16px; text-align: center; color: #7b6650; }
+#ach-toast { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -140%); z-index: 9999; display: flex; gap: 10px; align-items: center;
+  background: linear-gradient(135deg, #3a2410, #6e1114); color: #fff3d0; border: 2px solid #d4a017; border-radius: 14px; padding: 10px 16px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.4); transition: transform .35s ease; max-width: 92vw; pointer-events: none; }
+#ach-toast.show { transform: translate(-50%, 0); }
+.ach-toast-icon { font-size: 30px; }
+#ach-toast span { display: flex; flex-direction: column; }
+#ach-toast small { color: #f5c542; font-size: 12px; }
+#ach-toast strong { font-size: 16px; }
+#ach-toast em { font-size: 12px; font-style: normal; opacity: .85; }

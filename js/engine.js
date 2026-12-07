@@ -2056,6 +2056,12 @@ window.GameEngine = (function () {
 
     if (playerWon) state.stats.battlesWon++;
     else state.stats.battlesLost++;
+    if (playerWon) {
+      const mine = battle[battle.playerSide];
+      const foe = battle[battle.playerSide === 'attacker' ? 'defender' : 'attacker'];
+      if (mine.maxTroops * 2 <= foe.maxTroops) state.stats.underdogWins = (state.stats.underdogWins || 0) + 1;
+      if (battle.playerSide === 'defender') state.stats.defenseWins = (state.stats.defenseWins || 0) + 1;
+    }
 
     let prisoners = [];
 
@@ -2102,6 +2108,7 @@ window.GameEngine = (function () {
 
       if (defRemainingCities.length === 0) {
         addChronicle(state, `【勢力滅亡】${state.factions[oldOwner].name} 失去最後一座城池，黯然退出中原舞台！`);
+        if (atkFaction === state.playerFaction) state.stats.destroyedByMe = (state.stats.destroyedByMe || 0) + 1;
       }
     } else {
       // 守城成功！
@@ -3088,6 +3095,7 @@ window.GameEngine = (function () {
     getFactionOfficers(state, fid).forEach(o => { if (o.id !== heir.id) o.loyalty = clamp(o.loyalty - drop, 30, 100); });
     addChronicle(state, `【新主繼位】${dead.name} 逝世，由 ${heir.name} 繼承大業！`);
     if (fid === state.playerFaction) {
+      state.stats.successions = (state.stats.successions || 0) + 1;
       reports.push({ icon: '👑', type: 'bad', section: 'people', text: `主公 ${dead.name} 與世長辭！由 ${heir.name}${isNewRelative ? '（宗室子弟）' : ''} 繼承大位，帶領我方繼續爭霸天下。${drop > 0 ? `群臣人心稍有浮動（忠誠 -${drop}）。` : ''}` });
     } else {
       reports.push({ icon: '🕯️', type: 'info', section: 'people', text: `${facLabelBefore === dead.name ? '' : facLabelBefore + ' 的君主 '}${dead.name} 逝世，由 ${heir.name} 繼位。` });
@@ -3187,6 +3195,7 @@ window.GameEngine = (function () {
         if (kidsSoFar >= 3 || Math.random() >= 0.3) return;
         const kid = createDescendant(state, a, c);
         if (a.factionId === pf || c.factionId === pf) {
+          state.stats.births = (state.stats.births || 0) + 1;
           reports.push({ icon: '🎉', type: 'good', section: 'people', text: `${a.name} 與 ${c.name} 喜獲${kid.gender === 'f' ? '千金' : '麟兒'}「${kid.name}」！大約 ${CHILD_GROW_YEARS} 年後長大成人，就能加入我軍。` });
         }
         addChronicle(state, `【弄璋弄瓦】${a.name} 與 ${c.name} 喜獲${kid.gender === 'f' ? '千金' : '麟兒'}「${kid.name}」！`);
@@ -3197,6 +3206,140 @@ window.GameEngine = (function () {
 
   // ==================== 電腦勢力戰略 AI（調兵前線・聯合出兵・聯合抗衡玩家・計謀外交） ====================
   const AI_SCHEME_NAMES = { fire: '火計', burn_food: '燒糧', rumor: '流言', discord: '離間' };
+
+  // ==================== 🏅 成就與歷屆戰績（存在這支手機，匯出存檔時一起帶走） ====================
+  const ACHIEVE_KEY = 'tk_achievements_v1';
+  const SCEN_LABEL = { dongzhuo_190: '190 年《反董卓聯盟》', warlords_194: '194 年《群雄割據》', chibi_208: '208 年《赤壁前夜》', three_kingdoms_220: '220 年《三國鼎立》' };
+  const hasAll = (state, ids) => ids.every(id => state.officers[id] && state.officers[id].factionId === state.playerFaction);
+  const myCityCount = state => getFactionCities(state, state.playerFaction).length;
+  const ACHIEVEMENTS = [
+    { id: 'first_blood', icon: '⚔️', name: '初試啼聲', desc: '第一次攻下敵方城池', check: s => (s.stats.citiesCaptured || 0) >= 1 },
+    { id: 'cities10', icon: '🏯', name: '雄踞一方', desc: '同時擁有 10 座城', check: s => myCityCount(s) >= 10 },
+    { id: 'cities14', icon: '🗺️', name: '天下七分', desc: '同時擁有 14 座城', check: s => myCityCount(s) >= 14 },
+    { id: 'unify', icon: '🏆', name: '一統天下', desc: '打下全部 20 座城', check: s => s.status === 'victory' && s.victoryType === 'unify' },
+    { id: 'hegemony', icon: '👑', name: '霸業天成', desc: '達成「霸業勝利」（14 城＋稱帝）', check: s => s.status === 'victory' && s.victoryType === 'hegemony' },
+    { id: 'submission', icon: '🕊️', name: '四海歸心', desc: '達成「天下歸心」勝利', check: s => s.status === 'victory' && s.victoryType === 'submission' },
+    { id: 'emperor', icon: '🐉', name: '九五之尊', desc: '登基稱帝', check: s => !!s.imperial },
+    { id: 'fast_win', icon: '⚡', name: '速戰速決', desc: '開局 10 年內獲勝', check: s => s.status === 'victory' && (s.year - (s.startYear || s.year)) < 10 },
+    { id: 'hard_win', icon: '🔥', name: '天命所歸', desc: '在「困難」難度獲勝', check: s => s.status === 'victory' && s.difficulty === 'hard' },
+    { id: 'destroy3', icon: '🏳️', name: '滅國三家', desc: '親手消滅 3 個勢力', check: s => (s.stats.destroyedByMe || 0) >= 3 },
+    { id: 'win10', icon: '🎖️', name: '百戰之始', desc: '打贏 10 場戰役', check: s => (s.stats.battlesWon || 0) >= 10 },
+    { id: 'win50', icon: '🏅', name: '常勝將軍', desc: '打贏 50 場戰役', check: s => (s.stats.battlesWon || 0) >= 50 },
+    { id: 'duel5', icon: '🤺', name: '一騎當千', desc: '單挑贏 5 場', check: s => (s.stats.duelsWon || 0) >= 5 },
+    { id: 'underdog', icon: '🐜', name: '以少勝多', desc: '兵力不到敵人一半還打贏', check: s => (s.stats.underdogWins || 0) >= 1 },
+    { id: 'iron_wall', icon: '🧱', name: '固若金湯', desc: '守城成功 10 次', check: s => (s.stats.defenseWins || 0) >= 10 },
+    { id: 'corps5', icon: '🚩', name: '運籌帷幄', desc: '軍團攻下 5 座城', check: s => (s.stats.corpsCaptures || 0) >= 5 },
+    { id: 'recruit20', icon: '🤝', name: '招賢納士', desc: '一局之中招攬 20 位武將', check: s => { const r = s.stats.recap; return !!r && r.everMine.length - r.initialMine >= 20; } },
+    { id: 'officers50', icon: '👥', name: '人才濟濟', desc: '麾下同時有 50 位武將', check: s => getFactionOfficers(s, s.playerFaction).length >= 50 },
+    { id: 'five_tigers', icon: '🐯', name: '五虎上將', desc: '關羽、張飛、趙雲、馬超、黃忠同時在麾下（開局就湊齊的不算）', check: s => hasAll(s, ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong']) },
+    { id: 'taoyuan', icon: '🍑', name: '桃園兄弟', desc: '劉備、關羽、張飛同時在麾下（開局就湊齊的不算）', check: s => hasAll(s, ['liubei', 'guanyu', 'zhangfei']) },
+    { id: 'wolong', icon: '🪶', name: '臥龍鳳雛', desc: '諸葛亮、龐統同時在麾下（開局就湊齊的不算）', check: s => hasAll(s, ['zhugeliang', 'pangtong']) },
+    { id: 'lubu', icon: '🐎', name: '人中呂布', desc: '把呂布收為我方武將（玩呂布勢力不算）', check: s => hasAll(s, ['lubu']) },
+    { id: 'treasure5', icon: '💎', name: '奇珍滿庫', desc: '擁有 5 件寶物', check: s => getFactionTreasures(s, s.playerFaction).length >= 5 },
+    { id: 'third_gen', icon: '🏮', name: '萬世一系', desc: '君主傳承到第三代', check: s => (s.stats.successions || 0) >= 2 },
+    { id: 'newborn', icon: '👶', name: '喜得麟兒', desc: '麾下夫妻生兒育女', check: s => (s.stats.births || 0) >= 1 },
+    { id: 'long_life', icon: '🍵', name: '老當益壯', desc: '麾下有武將活到 80 歲', check: s => !!s.lifespanOn && getFactionOfficers(s, s.playerFaction).some(o => (getOfficerAge(s, o) || 0) >= 80) },
+    { id: 'beloved', icon: '❤️', name: '民心所向', desc: '至少 5 座城，而且每座城民心都在 80 以上', check: s => { const cs = getFactionCities(s, s.playerFaction); return !!s.supportOn && cs.length >= 5 && cs.every(c => (c.support || 0) >= 80); } },
+    { id: 'liubei10', icon: '🌱', name: '桃園之誓', desc: '用劉備勢力擁有 10 座城', check: s => s.playerFaction === 'liubei' && myCityCount(s) >= 10 },
+    { id: 'jiangdong', icon: '⛵', name: '江東霸主', desc: '用孫家勢力拿下建業、吳郡、柴桑（開局就有的不算）', check: s => ['sunjian', 'sunce', 'sunquan'].includes(s.playerFaction) && ['jianye', 'wujun', 'chaisang'].every(id => s.cities[id]?.owner === s.playerFaction) },
+    { id: 'win_190', icon: '📜', name: '討董功成', desc: `在 ${SCEN_LABEL.dongzhuo_190} 獲勝`, check: s => s.status === 'victory' && s.scenarioId === 'dongzhuo_190' },
+    { id: 'win_194', icon: '📜', name: '群雄之首', desc: `在 ${SCEN_LABEL.warlords_194} 獲勝`, check: s => s.status === 'victory' && s.scenarioId === 'warlords_194' },
+    { id: 'win_208', icon: '📜', name: '赤壁風雲', desc: `在 ${SCEN_LABEL.chibi_208} 獲勝`, check: s => s.status === 'victory' && s.scenarioId === 'chibi_208' },
+    { id: 'win_220', icon: '📜', name: '三分歸一', desc: `在 ${SCEN_LABEL.three_kingdoms_220} 獲勝`, check: s => s.status === 'victory' && s.scenarioId === 'three_kingdoms_220' }
+  ];
+
+  function loadAchievementStore() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(ACHIEVE_KEY) || 'null'); } catch (e) { st = null; }
+    if (!st || typeof st !== 'object') st = {};
+    if (!st.unlocked || typeof st.unlocked !== 'object') st.unlocked = {};
+    if (!Array.isArray(st.records)) st.records = [];
+    return st;
+  }
+
+  function saveAchievementStore(st) {
+    try { localStorage.setItem(ACHIEVE_KEY, JSON.stringify(st)); } catch (e) {}
+  }
+
+  function todayText() {
+    const d = new Date();
+    return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+  }
+
+  // 檢查是否達成新成就，並在一局結束時寫入歷屆戰績；回傳本次新達成的成就
+  function checkAchievements(state) {
+    if (!state || !state.stats || !state.factions[state.playerFaction]) return [];
+    if (!state.gameId) {
+      state.gameId = `g${Date.now().toString(36)}${randInt(100, 999)}`;
+      // 開局就已經符合的成就（例如劉備本來就有關張）這一局不算，要自己打拚才算
+      state.achBaseline = (state.turn || 0) <= 1
+        ? ACHIEVEMENTS.filter(a => { try { return !!a.check(state); } catch (e) { return false; } }).map(a => a.id)
+        : [];
+    }
+    const baseline = state.achBaseline || [];
+    const store = loadAchievementStore();
+    const fresh = [];
+    const facName = state.factions[state.playerFaction].name;
+    ACHIEVEMENTS.forEach(a => {
+      if (store.unlocked[a.id] || baseline.includes(a.id)) return;
+      let ok = false;
+      try { ok = !!a.check(state); } catch (e) { ok = false; }
+      if (ok) {
+        store.unlocked[a.id] = { date: todayText(), faction: facName, gameYear: `${state.year}年${state.month}月` };
+        fresh.push(a);
+      }
+    });
+    // 歷屆戰績：每局的勝利或戰敗各記一次（繼續遊戲後一統天下會更新同一筆）
+    if (state.status === 'victory' || state.status === 'defeat') {
+      const result = state.status === 'defeat' ? 'defeat' : (state.victoryType || 'unify');
+      const rec = {
+        gameId: state.gameId,
+        date: todayText(),
+        scenario: state.scenarioName || SCEN_LABEL[state.scenarioId] || '',
+        faction: facName,
+        difficulty: DIFF_CONFIG[state.difficulty]?.label || '普通',
+        result,
+        years: Math.max(0, state.year - (state.startYear || state.year)),
+        cities: myCityCount(state)
+      };
+      const idx = store.records.findIndex(r => r.gameId === state.gameId);
+      if (idx >= 0) {
+        if (store.records[idx].result !== result) store.records[idx] = rec;
+      } else {
+        store.records.unshift(rec);
+        if (store.records.length > 50) store.records.length = 50;
+      }
+    }
+    saveAchievementStore(store);
+    return fresh;
+  }
+
+  function getAchievementBoard() {
+    const store = loadAchievementStore();
+    return {
+      list: ACHIEVEMENTS.map(a => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, unlocked: store.unlocked[a.id] || null })),
+      unlockedCount: ACHIEVEMENTS.filter(a => store.unlocked[a.id]).length,
+      total: ACHIEVEMENTS.length,
+      records: store.records.slice()
+    };
+  }
+
+  // 匯入存檔時，把檔案裡帶來的成就與戰績合併進這支手機
+  function mergeAchievementStore(incoming) {
+    if (!incoming || typeof incoming !== 'object') return 0;
+    const store = loadAchievementStore();
+    let added = 0;
+    Object.entries(incoming.unlocked || {}).forEach(([id, v]) => {
+      if (!store.unlocked[id] && ACHIEVEMENTS.some(a => a.id === id)) { store.unlocked[id] = v; added++; }
+    });
+    (Array.isArray(incoming.records) ? incoming.records : []).forEach(r => {
+      if (r && r.gameId && !store.records.some(x => x.gameId === r.gameId)) store.records.push(r);
+    });
+    store.records.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (store.records.length > 50) store.records.length = 50;
+    saveAchievementStore(store);
+    return added;
+  }
 
   // ==================== 🏮 民心與民變 ====================
   const CONQUERED_SUPPORT = 35;
@@ -3624,6 +3767,8 @@ window.GameEngine = (function () {
     if (res.won) {
       state.stats.battlesWon++;
       state.stats.citiesCaptured++;
+      state.stats.corpsCaptures = (state.stats.corpsCaptures || 0) + 1;
+      if (res.destroyed) state.stats.destroyedByMe = (state.stats.destroyedByMe || 0) + 1;
       state.factions[pf].reputation += 6;
       atkIds.forEach(id => { if (state.officers[id]) state.officers[id].merit = (state.officers[id].merit || 0) + 30; });
       cp.cityIds.push(t.id);
@@ -3655,6 +3800,7 @@ window.GameEngine = (function () {
       reports.push({ icon: '🚩', type: 'bad', section: 'corps', text: `${atkName} 大軍來襲，${cp.name} 守城失利，【${target.name}】失守！` });
     } else {
       state.stats.battlesWon++;
+      state.stats.defenseWins = (state.stats.defenseWins || 0) + 1;
       reports.push({ icon: '🚩', type: 'good', section: 'corps', text: `${atkName} 進攻【${target.name}】，被 ${cp.name} 擊退！` });
     }
   }
@@ -4368,7 +4514,16 @@ window.GameEngine = (function () {
       ownsCity: (cid) => state.cities[cid]?.owner === pf,
       isFrontier: (c) => c.adj.some(n => state.cities[n] && state.cities[n].owner !== pf),
       hasEnemyNeighbor: () => enemyNeighbors().length > 0,
-      randomEnemyNeighbor: () => { const l = enemyNeighbors(); return l.length > 0 ? l[randInt(0, l.length - 1)] : null; }
+      randomEnemyNeighbor: () => { const l = enemyNeighbors(); return l.length > 0 ? l[randInt(0, l.length - 1)] : null; },
+      // 武將軼事用
+      myOfficers: () => getFactionOfficers(state, pf),
+      leaderId: () => state.factions[pf]?.leaderId,
+      hasBond: (a, b) => ensureBonds(state).some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)),
+      addBond: (a, b, type, label) => { ensureBonds(state).push({ a, b, type, label }); },
+      age: (o) => getOfficerAge(state, o),
+      freeOfficers: () => Object.values(state.officers).filter(o => o.factionId === null && !isOfficerGone(o) && o.cityId),
+      pick: (arr) => arr[randInt(0, arr.length - 1)],
+      randInt: (a, b) => randInt(a, b)
     };
   }
 
@@ -4382,6 +4537,19 @@ window.GameEngine = (function () {
     const cities = getFactionCities(state, state.playerFaction);
     if (cities.length === 0) return null;
     const recent = state.recentRandomEvents || {};
+    // 約三分之一改為「武將軼事」（總次數不變）
+    if (Math.random() < 0.34) {
+      const opool = (GameData.OFFICER_EVENTS || []).filter(ev => (state.turn - (recent[ev.id] || -99)) >= 12);
+      for (let i = opool.length - 1; i > 0; i--) { const j = randInt(0, i); [opool[i], opool[j]] = [opool[j], opool[i]]; }
+      for (const def of opool) {
+        let built = null;
+        try { built = def.build(state, api); } catch (e) { built = null; }
+        if (!built) continue;
+        state.recentRandomEvents = { ...recent, [def.id]: state.turn };
+        const cid = built.cityId && state.cities[built.cityId]?.owner === state.playerFaction ? built.cityId : cities[0].id;
+        return { id: def.id, kind: 'officer', mood: def.mood, ...built, cityId: cid };
+      }
+    }
     const wantMood = Math.random() < 0.5 ? 'good' : 'bad';
     const usable = pool.filter(ev => (!ev.months || ev.months.includes(state.month)) && (state.turn - (recent[ev.id] || -99)) >= 12);
     let picks = usable.filter(ev => ev.mood === wantMood || ev.mood === 'mixed');
@@ -4504,7 +4672,7 @@ window.GameEngine = (function () {
 
   function exportSaveText(state) {
     const payload = makeSavePayload(state);
-    return JSON.stringify({ format: EXPORT_MARK, version: 1, ...payload });
+    return JSON.stringify({ format: EXPORT_MARK, version: 1, ...payload, achievements: loadAchievementStore() });
   }
 
   function getExportFileName(state) {
@@ -4524,7 +4692,8 @@ window.GameEngine = (function () {
     if (!st || !st.cities || !st.factions || !st.officers || !st.playerFaction) {
       return { ok: false, msg: '這個檔案不是本遊戲的存檔，請確認選對了檔案。' };
     }
-    return { ok: true, state: st, meta: parsed.meta || null };
+    const achAdded = parsed.achievements ? mergeAchievementStore(parsed.achievements) : 0;
+    return { ok: true, state: st, meta: parsed.meta || null, achAdded };
   }
 
   function deleteSlot(slotNum) {
@@ -4649,6 +4818,8 @@ window.GameEngine = (function () {
     MAX_CORPS,
     getRecap,
     describeSupport,
+    checkAchievements,
+    getAchievementBoard,
     ensureSupportState,
     exportSaveText,
     importSaveText,

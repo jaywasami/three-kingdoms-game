@@ -36,6 +36,28 @@
     if (ticker) ticker.textContent = msg;
   }
 
+  // ==================== 🏅 成就達成提示 ====================
+  const achQueue = [];
+  let achShowing = false;
+  function checkAchievementsNow() {
+    if (!state) return;
+    let fresh = [];
+    try { fresh = GameEngine.checkAchievements(state) || []; } catch (e) { fresh = []; }
+    fresh.forEach(a => achQueue.push(a));
+    if (!achShowing) showNextAchievement();
+  }
+  function showNextAchievement() {
+    const a = achQueue.shift();
+    if (!a) { achShowing = false; return; }
+    achShowing = true;
+    let el = document.getElementById('ach-toast');
+    if (!el) { el = document.createElement('div'); el.id = 'ach-toast'; document.body.appendChild(el); }
+    el.innerHTML = `<span class="ach-toast-icon">${a.icon}</span><span><small>🏅 達成成就</small><strong>${a.name}</strong><em>${a.desc}</em></span>`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    try { SoundFX.recruit(); } catch (e) {}
+    setTimeout(() => { el.classList.remove('show'); setTimeout(showNextAchievement, 400); }, 3600);
+  }
+
   // ==================== ✨ 全遊戲流暢動畫系統（戰場特效・單挑火花・季節飄落・換月卷軸・慶祝煙火） ====================
   const AnimFX = (function () {
     let lastWeatherSeason = null;
@@ -833,6 +855,7 @@
     if (state.chronicle.length > 0) {
       document.getElementById('latest-news').textContent = `${state.chronicle[0].date} ${state.chronicle[0].text}`;
     }
+    checkAchievementsNow();
   }
 
   function renderTopBar() {
@@ -2917,6 +2940,49 @@
     }));
   }
 
+  // ==================== 🏅 成就與歷屆戰績 ====================
+  function openAchievementsModal() {
+    const bd = GameEngine.getAchievementBoard();
+    const pct = Math.round(bd.unlockedCount / bd.total * 100);
+    const RESULT = { unify: '🏆 一統天下', hegemony: '👑 霸業勝利', submission: '🕊️ 天下歸心', defeat: '💀 兵敗' };
+    const cards = bd.list.map(a => `
+      <div class="ach-card ${a.unlocked ? 'is-on' : 'is-off'}">
+        <div class="ach-icon">${a.unlocked ? a.icon : '🔒'}</div>
+        <div class="ach-info">
+          <strong>${a.name}</strong>
+          <span>${a.desc}</span>
+          ${a.unlocked ? `<em>${a.unlocked.date}・${a.unlocked.faction}${a.unlocked.gameYear ? `（${a.unlocked.gameYear}）` : ''}</em>` : ''}
+        </div>
+      </div>`).join('');
+    const recs = bd.records.length === 0
+      ? '<div class="ach-empty">還沒有完成過任何一局。打贏（或打輸）一局之後，戰績就會記在這裡。</div>'
+      : `<div class="ach-records">${bd.records.map(r => `
+          <div class="ach-rec ${r.result === 'defeat' ? 'is-lose' : 'is-win'}">
+            <div class="ach-rec-top"><strong>${r.faction}</strong><span>${RESULT[r.result] || r.result}</span></div>
+            <div class="ach-rec-sub">${r.scenario}・${r.difficulty}・歷時 ${r.years} 年・${r.cities} 城・${r.date}</div>
+          </div>`).join('')}</div>`;
+    const html = `
+      <div class="ach-box">
+        <div class="ach-progress">
+          <div class="ach-progress-text">已達成 <strong>${bd.unlockedCount}</strong> / ${bd.total}</div>
+          <div class="ach-bar"><div style="width:${pct}%"></div></div>
+          <div class="ach-hint">成就記在這支手機（或這台電腦）裡，換新遊戲也不會消失。用「匯出存檔」帶到別台裝置時會一起帶過去。</div>
+        </div>
+        <div class="ach-tabs">
+          <button type="button" class="ach-tab active" data-ach-tab="list">🏅 成就</button>
+          <button type="button" class="ach-tab" data-ach-tab="records">📜 歷屆戰績（${bd.records.length}）</button>
+        </div>
+        <div class="ach-pane" data-ach-pane="list"><div class="ach-grid">${cards}</div></div>
+        <div class="ach-pane hidden" data-ach-pane="records">${recs}</div>
+      </div>`;
+    openModal('🏅 成就與歷屆戰績', html, [{ text: '關閉', cls: 'btn-primary', onClick: closeModal }]);
+    document.querySelectorAll('[data-ach-tab]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click();
+      document.querySelectorAll('[data-ach-tab]').forEach(x => x.classList.toggle('active', x === b));
+      document.querySelectorAll('[data-ach-pane]').forEach(x => x.classList.toggle('hidden', x.dataset.achPane !== b.dataset.achTab));
+    }));
+  }
+
   // ==================== 📖 霸業回顧 ====================
   function openRecapModal(onBack) {
     const r = GameEngine.getRecap(state);
@@ -3540,7 +3606,7 @@
     `;
     const evHead = ev.kind === 'random'
       ? (ev.mood === 'bad' ? '⚠️ 地方急報' : ev.mood === 'good' ? '🎊 天下奇聞' : '📣 地方消息')
-      : '📜 歷史事件';
+      : ev.kind === 'officer' ? '👤 武將軼事' : '📜 歷史事件';
     openModal(`${evHead}：${ev.title}`, html, [], { lockClose: true });
 
     document.querySelectorAll('.event-choice-btn').forEach(b => {
@@ -4029,7 +4095,8 @@
           startGame(res.state, false);
           GameEngine.autoSave(state);
           const m = res.meta;
-          showToast(m ? `📥 匯入成功！${m.factionName}・${m.year}年${m.month}月，接著玩吧！` : '📥 匯入存檔成功，接著玩吧！', 4500);
+          const achTxt = res.achAdded ? `（另外帶入 ${res.achAdded} 個成就）` : '';
+          showToast(m ? `📥 匯入成功！${m.factionName}・${m.year}年${m.month}月，接著玩吧！${achTxt}` : `📥 匯入存檔成功，接著玩吧！${achTxt}`, 4500);
         };
         reader.onerror = () => showToast('⚠️ 檔案讀取失敗，請再試一次。', 4000);
         reader.readAsText(file);
@@ -4133,6 +4200,7 @@
             <li><strong>探索／登庸</strong>：去城郊尋找諸葛亮、趙雲等在野名將收歸麾下！</li>
             <li><strong>怕點太累？</strong>直接按上方 <strong>⚡ 一鍵內政</strong> 或勾選「委任太守」，系統會自動幫你建設！</li>
             <li><strong>城池一多</strong>，可以到「☰ 更多 → 🚩 軍團」把幾座城交給一位都督，自動內政、調兵和出征。</li>
+            <li>打下第一座城、單挑獲勝、一統天下……都會解鎖 <strong>🏅 成就</strong>，在「☰ 更多 → 🏅 成就」查看，也能看到歷屆戰績。</li>
             <li><strong>民心</strong>（城名下方的數字）：徵兵、剛打下的城、斷糧都會讓民心下降。民心太低收入會減少，低於 20 還可能發生民變。可以用「🏮 減稅安民」或派政治高的武將當太守來提高。（開局時可以把民心關掉。）</li>
           </ul>
         `
@@ -4168,6 +4236,7 @@
             <li>🎊 <strong>天下奇聞</strong>：豐收、商隊、名士來訪等好事。</li>
             <li>⚠️ <strong>地方急報</strong>：旱災、瘟疫、山賊等壞事。可以選擇花錢處理來減少損失，或是不處理省下錢。</li>
             <li>📜 <strong>歷史事件</strong>：官渡之戰、草船借箭等，只有符合歷史情境時才會發生。</li>
+            <li>👤 <strong>武將軼事</strong>：部將吵架、請賞、想結拜、想辭官……你的決定會影響他們的忠誠。</li>
           </ul>
         `
       }
@@ -4206,6 +4275,7 @@
 
   // ==================== 統一／戰敗結局畫面 ====================
   function openEndingModal() {
+    checkAchievementsNow();
     const isWin = state.status === 'victory';
     const vType = state.victoryType || 'unify';
     const pf = state.factions[state.playerFaction];
@@ -5129,6 +5199,8 @@
     document.getElementById('btn-rankings').addEventListener('click', () => { SoundFX.click(); openRankingsModal('factions'); });
     document.getElementById('btn-diplomacy').addEventListener('click', () => { SoundFX.click(); openDiplomacyModal(); });
     document.getElementById('btn-corps').addEventListener('click', () => { SoundFX.click(); openCorpsModal(); });
+    document.getElementById('btn-achievements').addEventListener('click', () => { SoundFX.click(); openAchievementsModal(); });
+    document.getElementById('btn-achievements-title').addEventListener('click', () => { SoundFX.click(); openAchievementsModal(); });
     document.getElementById('btn-encyclopedia').addEventListener('click', () => { SoundFX.click(); openEncyclopediaModal(); });
     document.getElementById('btn-chronicle').addEventListener('click', () => { SoundFX.click(); openChronicleModal(); });
     document.getElementById('btn-save-load').addEventListener('click', () => { SoundFX.click(); openSaveLoadModal(false); });
