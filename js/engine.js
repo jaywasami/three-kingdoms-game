@@ -605,6 +605,22 @@ window.GameEngine = (function () {
     return { ok: true, msg: `落成大喜！${off.name} 在 ${city.name} 建成【${bMeta.icon}${bMeta.name}】（${bMeta.desc}）！` };
   }
 
+  // 拆除特色設施：不耗武將行動，退回一半建造費，空出的格子可馬上改建
+  function demolishFacility(state, cityId, buildingId) {
+    const city = state.cities[cityId];
+    const bMeta = GameData.BUILDINGS[buildingId];
+    if (!city || !bMeta) return { ok: false, msg: '找不到這座設施。' };
+    if (city.owner !== state.playerFaction) return { ok: false, msg: '只能拆除自己城池的設施。' };
+    const list = getCityBuildings(city);
+    const idx = list.indexOf(buildingId);
+    if (idx < 0) return { ok: false, msg: `${city.name} 沒有【${bMeta.name}】。` };
+    const refund = Math.floor(bMeta.cost / 2);
+    list.splice(idx, 1);
+    city.gold += refund;
+    addChronicle(state, `【拆除設施】${city.name} 拆除了【${bMeta.icon}${bMeta.name}】，回收 ${refund} 金。`);
+    return { ok: true, refund, msg: `已拆除 ${city.name} 的【${bMeta.icon}${bMeta.name}】，回收 ${refund} 金，空出一格可以改建其他設施。` };
+  }
+
   // 動態糧商行情（依季節與月份波動，低買高賣！若有「大市場」享買更省、賣更賺優惠）
   function getGrainPrice(state, city) {
     const m = state.month || 1;
@@ -4716,6 +4732,7 @@ window.GameEngine = (function () {
     getMaxBuildings,
     hasBuilding,
     buildFacility,
+    demolishFacility,
     getGrainPrice,
     tradeGrain,
     canProclaimEmperor,

@@ -4523,6 +4523,7 @@
     const html = `
       <div class="info-notice" style="margin-bottom:10px;">
         <strong>${city.name}（${city.tier}）</strong>最多可建 <strong>${maxB} 座</strong> 特色建築（目前已建 ${built.length}/${maxB}，金錢 ${city.gold.toLocaleString()}）。
+        <div style="font-size:12.5px;margin-top:4px;">想換別的設施？可以先「拆除」已建好的（不用派武將，退回一半建造費），空出格子就能改建。</div>
       </div>
       ${sortedOffs.length > 0 ? `
         <div class="form-group">
@@ -4546,7 +4547,9 @@
                   <div style="font-size:12.5px;color:#5a4632;margin-top:2px;">${b.desc}</div>
                 </div>
               </div>
-              <button class="btn-primary btn-mini" data-build-id="${b.id}" ${disabled ? 'disabled' : ''}>${isBuilt ? '已落成' : '動工'}</button>
+              ${isBuilt
+                ? `<button class="btn-outline btn-mini" data-demolish-id="${b.id}" style="flex:none;line-height:1.25;">拆除<br><small style="font-weight:400;">退 ${Math.floor(b.cost / 2)} 金</small></button>`
+                : `<button class="btn-primary btn-mini" data-build-id="${b.id}" ${disabled ? 'disabled' : ''}>動工</button>`}
             </div>
           `;
         }).join('')}
@@ -4563,6 +4566,27 @@
         showToast(res.msg, 4200);
         renderAll();
         openBuildingModal(state.cities[city.id], GameEngine.getReadyOfficers(state, city.id));
+      });
+    });
+    document.querySelectorAll('[data-demolish-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        const b = GameData.BUILDINGS[btn.dataset.demolishId];
+        const back = () => openBuildingModal(state.cities[city.id], GameEngine.getReadyOfficers(state, city.id));
+        openModal('🏚️ 確定要拆除嗎？', `
+          <div class="info-notice">
+            確定要拆除 <strong>${city.name}</strong> 的 <strong>${b.icon}${b.name}</strong> 嗎？<br>
+            拆除後會退回 <strong>${Math.floor(b.cost / 2)} 金</strong>（建造費的一半），這座設施的效果也會跟著消失。<br>
+            想再蓋回來，要重新付全額建造費。
+          </div>`, [
+          { text: '取消', cls: 'btn-secondary', onClick: back },
+          { text: '確定拆除', cls: 'btn-primary', onClick: () => {
+            const res = GameEngine.demolishFacility(state, city.id, b.id);
+            showToast(res.msg, 4200);
+            renderAll();
+            back();
+          } }
+        ]);
       });
     });
   }
