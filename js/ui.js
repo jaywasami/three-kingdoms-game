@@ -934,14 +934,18 @@
       const polId = city.policy || (city.delegated ? 'balanced' : 'manual');
       const pol = GameEngine.POLICIES[polId] || GameEngine.POLICIES.manual;
       const bonus = GameEngine.calcGovernorBonus(gov);
+      const cityCorps = GameEngine.getCityCorps(state, city.id);
+      const polBadge = cityCorps
+        ? `<span class="policy-badge corps-badge">🚩${cityCorps.name}</span>`
+        : `<span class="policy-badge pol-${pol.id}">${pol.icon}${pol.name}</span>`;
       document.getElementById('gov-summary').innerHTML = gov
         ? `${PortraitKit.renderPortraitHtml(gov, 'xs')}
            <div style="min-width:0;line-height:1.25;">
-             <div style="white-space:nowrap;"><strong>太守：${gov.name}</strong> <span class="policy-badge pol-${pol.id}">${pol.icon}${pol.name}</span></div>
+             <div style="white-space:nowrap;"><strong>太守：${gov.name}</strong> ${polBadge}</div>
              <div style="font-size:11.5px;color:#6c5740;white-space:nowrap;">內政+${bonus.domPct}% 軍事+${bonus.milPct}%</div>
            </div>`
         : `<div style="line-height:1.25;white-space:nowrap;">
-             <strong>未任太守</strong> <span class="policy-badge pol-${pol.id}">${pol.icon}${pol.name}</span>
+             <strong>未任太守</strong> ${polBadge}
            </div>`;
     }
 
@@ -2746,12 +2750,14 @@
   function openAiReportModal(reports, onDone) {
     const hasBad = reports.some(r => r.type === 'bad');
     if (hasBad) SoundFX.drum();
-    const world = reports.filter(r => r.section !== 'people');
+    const world = reports.filter(r => r.section !== 'people' && r.section !== 'corps');
     const people = reports.filter(r => r.section === 'people');
+    const corps = reports.filter(r => r.section === 'corps');
     const renderList = list => `<ul class="ai-report-list">${list.map(r => `<li class="ai-report-item ${r.type === 'bad' ? 'is-bad' : r.type === 'good' ? 'is-good' : 'is-info'}"><span class="ai-report-icon">${r.icon}</span><span>${r.text}</span></li>`).join('')}</ul>`;
     const html = `
       ${world.length > 0 ? `<div class="ai-report-intro">⚔️ 各方勢力對我方的動向：</div>${renderList(world)}` : ''}
-      ${people.length > 0 ? `<div class="ai-report-intro" style="${world.length > 0 ? 'margin-top:14px;' : ''}">👥 人物消息：</div>${renderList(people)}` : ''}
+      ${corps.length > 0 ? `<div class="ai-report-intro" style="${world.length > 0 ? 'margin-top:14px;' : ''}">🚩 軍團戰報：</div>${renderList(corps)}` : ''}
+      ${people.length > 0 ? `<div class="ai-report-intro" style="${world.length + corps.length > 0 ? 'margin-top:14px;' : ''}">👥 人物消息：</div>${renderList(people)}` : ''}
     `;
     openModal('📜 本月快報', html, [
       { text: '知道了', cls: 'btn-primary', onClick: () => { closeModal(); if (onDone) onDone(); } }
@@ -2778,6 +2784,158 @@
         }
       }
     ], { lockClose: true });
+  }
+
+  // ==================== 🚩 委任軍團 ====================
+  function openCorpsModal() {
+    const list = GameEngine.getCorpsList(state);
+    const max = GameEngine.MAX_CORPS;
+    const cards = list.map(cp => `
+      <div class="corps-card">
+        <div class="corps-head">
+          ${cp.commander ? PortraitKit.renderPortraitHtml(cp.commander, 'xs') : ''}
+          <div style="min-width:0;">
+            <strong>🚩 ${cp.name}</strong>
+            <div class="corps-sub">${cp.policyInfo.icon} ${cp.policyInfo.name}${cp.target ? `：目標【${cp.target.name}】` : ''}・${cp.cities.length} 座城</div>
+          </div>
+        </div>
+        <div class="corps-cities">${cp.cities.map(c => `<span class="corps-city-pill">${c.name} ${(c.troops / 1000).toFixed(1)}k 兵</span>`).join('')}</div>
+        <div class="corps-actions">
+          <button type="button" class="btn-outline" data-corps-edit="${cp.id}">調整</button>
+          <button type="button" class="btn-ghost" data-corps-disband="${cp.id}">解散</button>
+        </div>
+      </div>`).join('');
+    const html = `
+      <div class="info-notice" style="margin-bottom:12px;">
+        把幾座城交給一位<strong>都督</strong>。每次結束回合時，軍團會自動處理內政、把兵往前線調，並照方針自動出兵。
+        打仗的結果會寫在「📜 本月快報」，<strong>不會跳出戰鬥畫面</strong>。敵人來攻打軍團的城，也會直接算出結果。
+      </div>
+      ${list.length > 0 ? cards : '<div class="empty-hint" style="padding:14px;text-align:center;color:#7b6650;">目前還沒有軍團。</div>'}
+      <div style="margin-top:10px;font-size:13px;color:#7b6650;">最多 ${max} 個軍團。不屬於軍團的城，照舊由您自己管理。</div>
+    `;
+    openModal('🚩 委任軍團', html, [
+      { text: list.length >= max ? `已滿 ${max} 個軍團` : '＋ 新建軍團', cls: 'btn-primary', disabled: list.length >= max, onClick: () => openCorpsEditModal(null) },
+      { text: '關閉', cls: 'btn-secondary', onClick: closeModal }
+    ]);
+    document.querySelectorAll('[data-corps-edit]').forEach(b => b.addEventListener('click', () => { SoundFX.click(); openCorpsEditModal(b.dataset.corpsEdit); }));
+    document.querySelectorAll('[data-corps-disband]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click();
+      const r = GameEngine.disbandCorps(state, b.dataset.corpsDisband);
+      showToast(r.msg, 3500);
+      GameEngine.autoSave(state);
+      renderAll();
+      openCorpsModal();
+    }));
+  }
+
+  function openCorpsEditModal(corpsId) {
+    const pf = state.playerFaction;
+    const list = GameEngine.getCorpsList(state);
+    const cp = list.find(x => x.id === corpsId) || null;
+    const leaderId = state.factions[pf].leaderId;
+    const myCities = GameEngine.getFactionCities(state, pf);
+    const offs = GameEngine.getFactionOfficers(state, pf).sort((a, b) => b.lea - a.lea);
+    const picked = new Set(cp ? cp.cityIds : (myCities.some(c => c.id === selectedCityId) && !GameEngine.getCityCorps(state, selectedCityId) ? [selectedCityId] : []));
+    let policy = cp ? cp.policy : 'defend';
+    const enemyCities = Object.values(state.cities).filter(c => c.owner !== pf).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    const defaultCmd = cp ? cp.commanderId : (offs.find(o => o.id !== leaderId && !list.some(x => x.commanderId === o.id)) || offs[0])?.id;
+    const pols = GameEngine.CORPS_POLICIES;
+    const html = `
+      <div class="corps-form">
+        <label class="corps-label">一、都督（統率越高，軍團打仗越強）</label>
+        <select id="corps-cmd" class="form-select" style="width:100%;">
+          ${offs.map(o => {
+            const busy = list.find(x => x.id !== corpsId && x.commanderId === o.id);
+            return `<option value="${o.id}" ${o.id === defaultCmd ? 'selected' : ''} ${busy ? 'disabled' : ''}>${o.name}（統${o.lea} 武${o.war}）${o.id === leaderId ? '・主公' : ''}${busy ? `・已是${busy.name}都督` : ''}</option>`;
+          }).join('')}
+        </select>
+        <label class="corps-label">二、交給軍團的城（點一下選取或取消）</label>
+        <div class="corps-city-grid">
+          ${myCities.map(c => {
+            const other = list.find(x => x.id !== corpsId && x.cityIds.includes(c.id));
+            return `<button type="button" class="corps-city-chip ${picked.has(c.id) ? 'is-on' : ''}" data-corps-city="${c.id}">
+              <strong>${c.name}</strong><span>${(c.troops / 1000).toFixed(1)}k 兵${other ? `・目前屬於${other.name}` : ''}</span>
+            </button>`;
+          }).join('')}
+        </div>
+        <label class="corps-label">三、方針</label>
+        <div class="difficulty-list corps-policy-list">
+          ${Object.entries(pols).map(([id, p]) => `<button type="button" class="diff-btn ${id === policy ? 'active' : ''}" data-corps-policy="${id}"><strong>${p.icon} ${p.name}</strong><span>${p.desc}</span></button>`).join('')}
+        </div>
+        <div id="corps-target-row" class="${policy === 'target' ? '' : 'hidden'}">
+          <label class="corps-label">目標城池</label>
+          <select id="corps-target" class="form-select" style="width:100%;">
+            ${enemyCities.map(c => `<option value="${c.id}" ${cp && cp.targetCityId === c.id ? 'selected' : ''}>${c.name}（${state.factions[c.owner]?.name || '無主'}・${(c.troops / 1000).toFixed(1)}k 兵）</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    `;
+    openModal(cp ? `🚩 調整 ${cp.name}` : '🚩 新建軍團', html, [
+      { text: '返回', cls: 'btn-secondary', onClick: openCorpsModal },
+      {
+        text: '確定',
+        cls: 'btn-primary',
+        onClick: () => {
+          const r = GameEngine.saveCorps(state, {
+            id: cp ? cp.id : null,
+            commanderId: document.getElementById('corps-cmd').value,
+            cityIds: [...picked],
+            policy,
+            targetCityId: document.getElementById('corps-target')?.value
+          });
+          showToast(r.ok ? `🚩 ${r.msg}` : `⚠️ ${r.msg}`, 4000);
+          if (!r.ok) return;
+          GameEngine.autoSave(state);
+          renderAll();
+          openCorpsModal();
+        }
+      }
+    ]);
+    document.querySelectorAll('[data-corps-city]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click();
+      const id = b.dataset.corpsCity;
+      if (picked.has(id)) picked.delete(id); else picked.add(id);
+      b.classList.toggle('is-on', picked.has(id));
+    }));
+    document.querySelectorAll('[data-corps-policy]').forEach(b => b.addEventListener('click', () => {
+      SoundFX.click();
+      policy = b.dataset.corpsPolicy;
+      document.querySelectorAll('[data-corps-policy]').forEach(x => x.classList.toggle('active', x === b));
+      document.getElementById('corps-target-row').classList.toggle('hidden', policy !== 'target');
+    }));
+  }
+
+  // ==================== 📖 霸業回顧 ====================
+  function openRecapModal(onBack) {
+    const r = GameEngine.getRecap(state);
+    const pf = state.factions[state.playerFaction];
+    const html = `
+      <div class="recap-box">
+        <div class="recap-head">
+          <div class="recap-title">📖 ${pf.name}・霸業回顧</div>
+          <div class="recap-sub">${state.scenarioName || ''}・${state.year}年${state.month}月</div>
+        </div>
+        <div class="recap-stats">
+          <div><span>歷時</span><strong>${r.years} 年 ${r.months} 個月</strong></div>
+          <div><span>大小戰役</span><strong>${r.battles} 場</strong></div>
+          <div><span>勝率</span><strong>${r.winRate}%</strong></div>
+          <div><span>攻下城池</span><strong>${r.citiesCaptured} 座</strong></div>
+          <div><span>最多擁有</span><strong>${r.peakCities} 座城</strong></div>
+          <div><span>招攬武將</span><strong>${r.recruits} 位</strong></div>
+        </div>
+        <div class="recap-section">🏅 戰功最高的三位武將</div>
+        <div class="recap-top">
+          ${r.top.map((t, i) => `<div class="recap-top-item"><span class="recap-rank">${['🥇', '🥈', '🥉'][i]}</span>${PortraitKit.renderPortraitHtml(state.officers[t.id], 'xs')}<strong>${t.name}</strong><span>功勳 ${t.merit}${t.status ? `・${t.status}` : ''}</span></div>`).join('') || '<div style="color:#7b6650;">尚無紀錄</div>'}
+        </div>
+        <div class="recap-section">📜 大事年表</div>
+        <ul class="recap-timeline">
+          ${r.milestones.map(m => `<li><span class="recap-date">${m.date}</span><span class="recap-icon">${m.icon}</span><span>${m.text}</span></li>`).join('')}
+        </ul>
+      </div>
+    `;
+    openModal('📖 霸業回顧', html, [
+      { text: '返回', cls: 'btn-primary', onClick: () => { if (onBack) onBack(); else closeModal(); } }
+    ], { lockClose: !!onBack });
   }
 
   // ==================== 🔔 在野名將通知＋軍師情報雷達 ====================
@@ -3765,7 +3923,10 @@
         `).join('')}
       </div>
     `;
-    openModal('📰 天下戰報與大事記', html);
+    openModal('📰 天下戰報與大事記', html, [
+      { text: '📖 霸業回顧', cls: 'btn-outline', onClick: () => openRecapModal(openChronicleModal) },
+      { text: '關閉', cls: 'btn-secondary', onClick: closeModal }
+    ]);
   }
 
   function openSaveLoadModal(isFromTitle = false) {
@@ -3959,6 +4120,7 @@
             <li><strong>內政</strong>：開墾增糧、商業增錢、徵兵壯大軍隊、訓練拉高士氣。</li>
             <li><strong>探索／登庸</strong>：去城郊尋找諸葛亮、趙雲等在野名將收歸麾下！</li>
             <li><strong>怕點太累？</strong>直接按上方 <strong>⚡ 一鍵內政</strong> 或勾選「委任太守」，系統會自動幫你建設！</li>
+            <li><strong>城池一多</strong>，可以到「☰ 更多 → 🚩 軍團」把幾座城交給一位都督，自動內政、調兵和出征。</li>
           </ul>
         `
       },
@@ -4085,6 +4247,7 @@
         }
       });
     }
+    buttons.push({ text: '📖 霸業回顧', cls: 'btn-outline', onClick: () => openRecapModal(openEndingModal) });
     if (!isWin) {
       buttons.push({ text: '讀取存檔逆轉', cls: 'btn-secondary', onClick: () => openSaveLoadModal(true) });
     }
@@ -4945,6 +5108,7 @@
     document.getElementById('btn-treasury').addEventListener('click', () => { SoundFX.click(); openTreasuryModal(); });
     document.getElementById('btn-rankings').addEventListener('click', () => { SoundFX.click(); openRankingsModal('factions'); });
     document.getElementById('btn-diplomacy').addEventListener('click', () => { SoundFX.click(); openDiplomacyModal(); });
+    document.getElementById('btn-corps').addEventListener('click', () => { SoundFX.click(); openCorpsModal(); });
     document.getElementById('btn-encyclopedia').addEventListener('click', () => { SoundFX.click(); openEncyclopediaModal(); });
     document.getElementById('btn-chronicle').addEventListener('click', () => { SoundFX.click(); openChronicleModal(); });
     document.getElementById('btn-save-load').addEventListener('click', () => { SoundFX.click(); openSaveLoadModal(false); });

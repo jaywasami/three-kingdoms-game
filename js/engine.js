@@ -290,6 +290,7 @@ window.GameEngine = (function () {
     } else {
       initLifespanForNewGame(state);
     }
+    ensureRecapState(state);
 
     return state;
   }
@@ -3084,6 +3085,7 @@ window.GameEngine = (function () {
     Object.values(tr).forEach(entry => { if (entry.holderId === o.id) entry.holderId = null; });
     Object.values(state.cities).forEach(c => { if (c.governorId === o.id) c.governorId = null; });
     const age = state.year - (o.birthYear || state.year);
+    o.diedFactionId = fid;
     o.factionId = '__dead__';
     o.cityId = null;
     o.diedYear = state.year;
@@ -3173,6 +3175,415 @@ window.GameEngine = (function () {
 
   // ==================== 電腦勢力戰略 AI（調兵前線・聯合出兵・聯合抗衡玩家・計謀外交） ====================
   const AI_SCHEME_NAMES = { fire: '火計', burn_food: '燒糧', rumor: '流言', discord: '離間' };
+
+  // ==================== 📖 霸業回顧：記錄一局的大事與戰績 ====================
+  const CITY_MILESTONES = [5, 10, 14, 20];
+
+  function ensureRecapState(state) {
+    if (!state.stats) state.stats = { battlesWon: 0, battlesLost: 0, duelsWon: 0, citiesCaptured: 0 };
+    const st = state.stats;
+    if (!st.recap) {
+      const pf = state.playerFaction;
+      const fresh = (state.turn || 1) <= 1;
+      const n = getFactionCities(state, pf).length;
+      st.recap = {
+        fresh,
+        startYear: state.year,
+        startMonth: state.month,
+        milestones: [],
+        everMine: getFactionOfficers(state, pf).map(o => o.id),
+        initialMine: getFactionOfficers(state, pf).length,
+        peakCities: n,
+        citySteps: CITY_MILESTONES.filter(k => n >= k),
+        firstConquest: (st.citiesCaptured || 0) > 0,
+        emperor: !!state.imperial,
+        coalition: !!(state.coalition && state.coalition.active),
+        aliveFactions: Object.keys(state.factions).filter(f => getFactionCities(state, f).length > 0),
+        leaderId: state.factions[pf]?.leaderId || null,
+        deadNoted: []
+      };
+      if (fresh) addMilestone(state, '🚩', `${state.factions[pf]?.name || '我方'} 起兵，踏上爭霸之路（${n} 座城）。`);
+      else addMilestone(state, '📌', '從這個月開始記錄霸業回顧（之前的舊存檔沒有紀錄）。');
+    }
+    return st.recap;
+  }
+
+  function addMilestone(state, icon, text) {
+    const r = state.stats.recap;
+    r.milestones.push({ date: `${state.year}年${state.month}月`, icon, text });
+    if (r.milestones.length > 80) r.milestones.splice(1, 1);
+  }
+
+  function trackMilestones(state) {
+    const r = ensureRecapState(state);
+    const pf = state.playerFaction;
+    const fac = state.factions[pf];
+    if (!fac) return;
+    getFactionOfficers(state, pf).forEach(o => { if (!r.everMine.includes(o.id)) r.everMine.push(o.id); });
+    const n = getFactionCities(state, pf).length;
+    r.peakCities = Math.max(r.peakCities || 0, n);
+    if (!r.firstConquest && (state.stats.citiesCaptured || 0) > 0) {
+      r.firstConquest = true;
+      addMilestone(state, '⚔️', '第一次攻下敵方城池！');
+    }
+    CITY_MILESTONES.forEach(k => {
+      if (n >= k && !r.citySteps.includes(k)) {
+        r.citySteps.push(k);
+        addMilestone(state, '🏯', k >= GameData.CITIES.length ? `天下 ${k} 座城盡歸版圖！` : `版圖擴張到 ${k} 座城。`);
+      }
+    });
+    if (!r.emperor && state.imperial) {
+      r.emperor = true;
+      addMilestone(state, '👑', `登基稱帝，國號「${state.imperial.dynastyName || ''}」。`);
+    }
+    const coOn = !!(state.coalition && state.coalition.active);
+    if (coOn && !r.coalition) addMilestone(state, '⚔️', '天下諸侯結成抗衡聯盟，聯手對付我方。');
+    r.coalition = coOn;
+    const alive = Object.keys(state.factions).filter(f => getFactionCities(state, f).length > 0);
+    r.aliveFactions.filter(f => f !== pf && !alive.includes(f)).forEach(f => addMilestone(state, '🏳️', `${state.factions[f]?.name || '某勢力'} 勢力滅亡。`));
+    r.aliveFactions = alive;
+    if (r.leaderId && fac.leaderId !== r.leaderId) {
+      const dead = state.officers[r.leaderId];
+      const heir = state.officers[fac.leaderId];
+      addMilestone(state, '🕯️', `主公 ${dead ? dead.name : ''} 逝世，由 ${heir ? heir.name : ''} 繼位。`);
+    }
+    r.leaderId = fac.leaderId;
+    r.everMine.forEach(id => {
+      const o = state.officers[id];
+      if (!o || o.factionId !== '__dead__' || o.diedFactionId !== pf || r.deadNoted.includes(id)) return;
+      r.deadNoted.push(id);
+      if (o.id === r.leaderId || (o.lea + o.war + o.int) < 240) return;
+      addMilestone(state, '🕯️', `名將 ${o.name} 病逝，享年 ${o.diedAge || '?'} 歲。`);
+    });
+  }
+
+  function getRecap(state) {
+    trackMilestones(state);
+    const r = state.stats.recap;
+    const st = state.stats;
+    const months = Math.max(0, (state.year * 12 + state.month) - (r.startYear * 12 + r.startMonth));
+    const battles = (st.battlesWon || 0) + (st.battlesLost || 0);
+    const top = r.everMine.map(id => state.officers[id]).filter(Boolean)
+      .sort((a, b) => (b.merit || 0) - (a.merit || 0)).slice(0, 3)
+      .map(o => ({ id: o.id, name: o.name, merit: o.merit || 0, status: o.factionId === state.playerFaction ? '' : o.factionId === '__dead__' ? '已故' : '已離開' }));
+    return {
+      fresh: r.fresh,
+      milestones: r.milestones.slice(),
+      years: Math.floor(months / 12),
+      months: months % 12,
+      battles,
+      battlesWon: st.battlesWon || 0,
+      winRate: battles > 0 ? Math.round((st.battlesWon || 0) * 100 / battles) : 0,
+      duelsWon: st.duelsWon || 0,
+      citiesCaptured: st.citiesCaptured || 0,
+      peakCities: r.peakCities,
+      recruits: Math.max(0, r.everMine.length - r.initialMine),
+      top
+    };
+  }
+
+  // ==================== 🚩 委任軍團 ====================
+  const MAX_CORPS = 4;
+  const CORPS_POLICIES = {
+    defend: { name: '固守', icon: '🛡️', desc: '只防守，把兵力往邊境的城調' },
+    attack: { name: '攻略', icon: '⚔️', desc: '遇到勝算高的敵城就自動出兵' },
+    target: { name: '指定目標', icon: '🎯', desc: '朝指定的敵城一路打過去' }
+  };
+
+  function ensureCorps(state) {
+    if (!Array.isArray(state.corps)) state.corps = [];
+    const pf = state.playerFaction;
+    const seen = new Set();
+    state.corps.forEach(cp => {
+      cp.cityIds = (cp.cityIds || []).filter(id => {
+        if (!state.cities[id] || state.cities[id].owner !== pf || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+    });
+    return state.corps;
+  }
+
+  function getCityCorps(state, cityId) {
+    return (state.corps || []).find(cp => cp.cityIds.includes(cityId)) || null;
+  }
+
+  function isCorpsHostile(state, owner) {
+    const pf = state.playerFaction;
+    return !!owner && owner !== pf && !!state.factions[owner] && !isAllied(state, pf, owner);
+  }
+
+  // 都督統率越高，軍團打仗越強（最多 +12%）
+  function corpsMul(cmd) {
+    if (!cmd) return 1;
+    return 1 + clamp((cmd.lea - 50) / 350, 0, 0.12);
+  }
+
+  function getCorpsList(state) {
+    ensureCorps(state);
+    return state.corps.map(cp => ({
+      ...cp,
+      commander: state.officers[cp.commanderId] || null,
+      cities: cp.cityIds.map(id => state.cities[id]),
+      policyInfo: CORPS_POLICIES[cp.policy] || CORPS_POLICIES.defend,
+      target: cp.targetCityId ? state.cities[cp.targetCityId] : null
+    }));
+  }
+
+  function saveCorps(state, data) {
+    ensureCorps(state);
+    const pf = state.playerFaction;
+    const cmd = state.officers[data.commanderId];
+    if (!cmd || cmd.factionId !== pf || isOfficerGone(cmd)) return { ok: false, msg: '請選一位我方武將擔任都督。' };
+    const cityIds = [...new Set(data.cityIds || [])].filter(id => state.cities[id] && state.cities[id].owner === pf);
+    if (cityIds.length === 0) return { ok: false, msg: '請至少選一座城加入軍團。' };
+    const policy = CORPS_POLICIES[data.policy] ? data.policy : 'defend';
+    let targetCityId = null;
+    if (policy === 'target') {
+      const t = state.cities[data.targetCityId];
+      if (!t || t.owner === pf) return { ok: false, msg: '請選一座敵方的城當作目標。' };
+      targetCityId = t.id;
+    }
+    let cp = data.id ? state.corps.find(x => x.id === data.id) : null;
+    if (!cp && state.corps.length >= MAX_CORPS) return { ok: false, msg: `軍團最多 ${MAX_CORPS} 個。` };
+    // 同一位都督不能同時帶兩個軍團
+    const other = state.corps.find(x => x !== cp && x.commanderId === cmd.id);
+    if (other) return { ok: false, msg: `${cmd.name} 已經是 ${other.name} 的都督了。` };
+    // 城池只能屬於一個軍團：從別的軍團移過來
+    state.corps.forEach(x => { if (x !== cp) x.cityIds = x.cityIds.filter(id => !cityIds.includes(id)); });
+    if (!cp) {
+      state.corpsSeq = (state.corpsSeq || 0) + 1;
+      cp = { id: `corps_${state.corpsSeq}` };
+      state.corps.push(cp);
+    }
+    cp.commanderId = cmd.id;
+    cp.name = `${cmd.name}軍團`;
+    cp.cityIds = cityIds;
+    cp.policy = policy;
+    cp.targetCityId = targetCityId;
+    // 都督移駐軍團的城
+    let moved = '';
+    if (!cityIds.includes(cmd.cityId)) {
+      const dest = cityIds.map(id => state.cities[id]).sort((a, b) => b.troops - a.troops)[0];
+      cmd.cityId = dest.id;
+      Object.values(state.cities).forEach(c => { if (c.governorId === cmd.id) c.governorId = null; });
+      moved = `都督 ${cmd.name} 已移駐【${dest.name}】。`;
+    }
+    state.corps = state.corps.filter(x => x.cityIds.length > 0);
+    addChronicle(state, `【委任軍團】${cp.name}成立，統轄 ${cityIds.length} 城，方針：${CORPS_POLICIES[policy].name}。`);
+    return { ok: true, msg: `${cp.name}已就位（${CORPS_POLICIES[policy].icon}${CORPS_POLICIES[policy].name}）。${moved}`, corps: cp };
+  }
+
+  function disbandCorps(state, corpsId) {
+    ensureCorps(state);
+    const cp = state.corps.find(x => x.id === corpsId);
+    if (!cp) return { ok: false, msg: '找不到這個軍團。' };
+    state.corps = state.corps.filter(x => x !== cp);
+    addChronicle(state, `【軍團解散】${cp.name}解散，各城回歸主公親自統轄。`);
+    return { ok: true, msg: `${cp.name}已解散，這些城改回由您親自管理。` };
+  }
+
+  // 從某城出發，計算到每座城要走幾步（不分敵我）
+  function mapDistances(state, fromId) {
+    const dist = { [fromId]: 0 };
+    const q = [fromId];
+    while (q.length) {
+      const id = q.shift();
+      (state.cities[id]?.adj || []).forEach(n => {
+        if (state.cities[n] && dist[n] === undefined) { dist[n] = dist[id] + 1; q.push(n); }
+      });
+    }
+    return dist;
+  }
+
+  // 指定目標時：挑出離目標最近、而且緊鄰軍團的敵城
+  function corpsNextTargets(state, cp) {
+    const goal = state.cities[cp.targetCityId];
+    if (!goal) return null;
+    const dist = mapDistances(state, goal.id);
+    let best = Infinity;
+    const list = [];
+    cp.cityIds.forEach(id => state.cities[id].adj.forEach(n => {
+      const t = state.cities[n];
+      if (!t || !isCorpsHostile(state, t.owner)) return;
+      const d = dist[n] === undefined ? 99 : dist[n];
+      if (d < best) { best = d; list.length = 0; }
+      if (d === best && !list.includes(n)) list.push(n);
+    }));
+    return new Set(list);
+  }
+
+  function corpsShiftTroops(state, cp, focusSet) {
+    const pf = state.playerFaction;
+    const cities = cp.cityIds.map(id => state.cities[id]);
+    if (cities.length < 2) return;
+    const isFront = c => c.adj.some(n => state.cities[n] && (focusSet && focusSet.size > 0 ? focusSet.has(n) : isCorpsHostile(state, state.cities[n].owner)));
+    const dist = {};
+    const queue = [];
+    cities.forEach(c => { if (isFront(c)) { dist[c.id] = 0; queue.push(c.id); } });
+    if (queue.length === 0) return;
+    while (queue.length > 0) {
+      const id = queue.shift();
+      state.cities[id].adj.forEach(n => {
+        if (cp.cityIds.includes(n) && dist[n] === undefined) { dist[n] = dist[id] + 1; queue.push(n); }
+      });
+    }
+    const leaderId = state.factions[pf]?.leaderId;
+    cities.forEach(c => {
+      const d = dist[c.id];
+      if (d === undefined || d === 0) return;
+      const nextHop = c.adj.map(n => state.cities[n])
+        .filter(nc => nc && cp.cityIds.includes(nc.id) && dist[nc.id] !== undefined && dist[nc.id] < d)
+        .sort((a, b) => a.troops - b.troops)[0];
+      if (!nextHop) return;
+      const room = Math.max(0, getCityTroopCap(nextHop) - nextHop.troops);
+      const move = Math.min(Math.round((c.troops - 2500) * 0.35), room);
+      if (move >= 800) { c.troops -= move; nextHop.troops += move; }
+      const foodMove = Math.max(0, Math.min(Math.round(c.food * 0.4), c.food - 1000));
+      if (foodMove > 0) { c.food -= foodMove; nextHop.food += foodMove; }
+      const frontOffs = getCityOfficers(state, nextHop.id);
+      const myOffs = getCityOfficers(state, c.id).filter(o => o.id !== leaderId && o.id !== c.governorId);
+      if (frontOffs.length < 3 && myOffs.length > 1) {
+        const pick = myOffs.sort((a, b) => (b.lea + b.war) - (a.lea + a.war))[0];
+        pick.cityId = nextHop.id;
+      }
+    });
+    // 都督親赴前線
+    const cmd = state.officers[cp.commanderId];
+    if (cmd && cmd.id !== leaderId && dist[cmd.cityId] !== 0) {
+      const front = cities.filter(c => dist[c.id] === 0).sort((a, b) => b.troops - a.troops)[0];
+      if (front) {
+        cmd.cityId = front.id;
+        Object.values(state.cities).forEach(c => { if (c.governorId === cmd.id) c.governorId = null; });
+      }
+    }
+  }
+
+  function corpsAttack(state, cp, cmd, reports) {
+    const pf = state.playerFaction;
+    const leaderId = state.factions[pf]?.leaderId;
+    let focus = null;
+    if (cp.policy === 'target') {
+      focus = corpsNextTargets(state, cp);
+      if (!focus || focus.size === 0) return;
+    }
+    // 軍團不會每個月都出兵：剛打完仗要休整，平時約一半的月份會找機會進攻
+    if ((cp.restUntil || 0) > (state.turn || 0)) return;
+    if (Math.random() >= 0.5) return;
+    const cities = cp.cityIds.map(id => state.cities[id]);
+    const opts = [];
+    cities.forEach(c => {
+      if (c.troops < 4000 || c.food < 1200) return;
+      const offs = getCityOfficers(state, c.id).filter(o => o.id !== leaderId);
+      if (offs.length === 0) return;
+      c.adj.forEach(nid => {
+        const t = state.cities[nid];
+        if (!t || !isCorpsHostile(state, t.owner)) return;
+        if (focus && !focus.has(t.id)) return;
+        const need = 1.45 + (t.defense >= 140 ? 0.2 : 0);
+        const tTroops = Math.max(800, t.troops);
+        const lead = { city: c, troops: Math.round(c.troops * 0.65) };
+        const parts = [lead];
+        let power = c.troops * corpsMul(cmd);
+        if (power / tTroops < need) {
+          cities.filter(h => h.id !== c.id && h.adj.includes(t.id) && h.troops >= 3000 && h.food >= 600)
+            .sort((x, y) => y.troops - x.troops).slice(0, 2)
+            .forEach(h => {
+              if (power / tTroops >= need) return;
+              parts.push({ city: h, troops: Math.round(h.troops * 0.5) });
+              power += h.troops * 0.75;
+            });
+        }
+        const ratio = power / tTroops;
+        if (ratio >= need) opts.push({ target: t, lead, parts, ratio, offs });
+      });
+    });
+    if (opts.length === 0) return;
+    const opt = opts.sort((a, b) => b.ratio - a.ratio)[0];
+    const t = opt.target;
+    const atkOffs = opt.offs.sort((a, b) => (b.id === cp.commanderId) - (a.id === cp.commanderId) || (b.lea + b.war) - (a.lea + a.war)).slice(0, 2);
+    const atkIds = atkOffs.map(o => o.id);
+    const defName = state.factions[t.owner]?.name || '敵軍';
+    const res = resolveAiVsAiBattle(state, opt.lead.city, t, atkIds, opt.lead.troops, Math.round(opt.lead.troops * 0.22), opt.parts.filter(p => p !== opt.lead), { atkMul: corpsMul(cmd) });
+    const who = atkOffs.map(o => o.name).join('、');
+    cp.restUntil = (state.turn || 0) + 2;
+    if (res.won) {
+      state.stats.battlesWon++;
+      state.stats.citiesCaptured++;
+      state.factions[pf].reputation += 6;
+      atkIds.forEach(id => { if (state.officers[id]) state.officers[id].merit = (state.officers[id].merit || 0) + 30; });
+      cp.cityIds.push(t.id);
+      let tail = '';
+      if (cp.policy === 'target' && t.id === cp.targetCityId) {
+        cp.policy = 'defend';
+        cp.targetCityId = null;
+        tail = '已達成目標，軍團改為「固守」。';
+      }
+      reports.push({ icon: '🚩', type: 'good', section: 'corps', text: `${cp.name}（${who}）攻下 ${defName} 的【${t.name}】！${res.destroyed ? `${defName} 就此滅亡！` : ''}${tail}` });
+    } else {
+      state.stats.battlesLost++;
+      reports.push({ icon: '🚩', type: 'bad', section: 'corps', text: `${cp.name}（${who}）進攻 ${defName} 的【${t.name}】失利，殘兵退回【${opt.lead.city.name}】。` });
+    }
+  }
+
+  // 敵軍攻打軍團的城：直接算出結果，不打斷玩家
+  function corpsAutoDefend(state, cp, fid, lead, target, atkIds, extras, reports) {
+    const cmd = state.officers[cp.commanderId];
+    const defMul = corpsMul(cmd) * (cp.policy === 'defend' ? 1.1 : 1);
+    const atkName = state.factions[fid]?.name || '敵軍';
+    const res = resolveAiVsAiBattle(state, lead.city, target, atkIds, lead.troops, Math.round(lead.troops * 0.22), extras, { defMul });
+    if (!reports) return;
+    if (res.won) {
+      state.stats.battlesLost++;
+      cp.cityIds = cp.cityIds.filter(id => id !== target.id);
+      reports.push({ icon: '🚩', type: 'bad', section: 'corps', text: `${atkName} 大軍來襲，${cp.name} 守城失利，【${target.name}】失守！` });
+    } else {
+      state.stats.battlesWon++;
+      reports.push({ icon: '🚩', type: 'good', section: 'corps', text: `${atkName} 進攻【${target.name}】，被 ${cp.name} 擊退！` });
+    }
+  }
+
+  function processCorps(state, reports) {
+    const pf = state.playerFaction;
+    const list = ensureCorps(state);
+    const leaderId = state.factions[pf]?.leaderId;
+    list.forEach(cp => {
+      if (cp.cityIds.length === 0) return;
+      let cmd = state.officers[cp.commanderId];
+      if (!cmd || cmd.factionId !== pf || isOfficerGone(cmd)) {
+        const lost = cmd ? cmd.name : '都督';
+        const best = cp.cityIds.flatMap(id => getCityOfficers(state, id))
+          .filter(o => o.id !== leaderId && !list.some(x => x !== cp && x.commanderId === o.id))
+          .sort((a, b) => (b.lea + b.int) - (a.lea + a.int))[0];
+        if (!best) return;
+        cp.commanderId = best.id;
+        cp.name = `${best.name}軍團`;
+        cmd = best;
+        reports.push({ icon: '🚩', type: 'info', section: 'corps', text: `${lost} 不在了，由 ${best.name} 接任都督，軍團改名為「${cp.name}」。` });
+      }
+      if (cp.policy === 'target') {
+        const goal = state.cities[cp.targetCityId];
+        if (!goal || goal.owner === pf) {
+          cp.policy = 'defend';
+          cp.targetCityId = null;
+          reports.push({ icon: '🚩', type: 'good', section: 'corps', text: `${cp.name} 的目標城池已經是我方的了，軍團改為「固守」。` });
+        }
+      }
+      const domPolicy = cp.policy === 'defend' ? 'balanced' : 'military';
+      cp.cityIds.forEach(id => {
+        autoDomesticCity(state, id, domPolicy);
+        aiBuyFood(state, state.cities[id]);
+      });
+      const focus = cp.policy === 'target' ? corpsNextTargets(state, cp) : null;
+      corpsShiftTroops(state, cp, focus);
+      if (cp.policy === 'attack' || cp.policy === 'target') corpsAttack(state, cp, cmd, reports);
+    });
+    const before = list.length;
+    state.corps = list.filter(cp => cp.cityIds.length > 0);
+    if (state.corps.length < before) {
+      reports.push({ icon: '🚩', type: 'bad', section: 'corps', text: '有軍團失去了所有城池，已經解散。' });
+    }
+  }
 
   function aiAtkPower(troops, morale) {
     return troops * (0.7 + (morale || 70) / 150);
@@ -3307,11 +3718,16 @@ window.GameEngine = (function () {
   }
 
   // 執行攻擊：打電腦直接模擬；打玩家則回傳守城戰資料
-  function aiExecuteAttack(state, fid, opt, pendingDefense) {
+  function aiExecuteAttack(state, fid, opt, pendingDefense, reports) {
     const { target, parts, lead } = opt;
     const offs = getCityOfficers(state, lead.city.id).sort((a, b) => (b.lea + b.war) - (a.lea + a.war));
     const atkIds = offs.slice(0, 2).map(o => o.id);
     const extras = parts.filter(p => p !== lead);
+    const defCorps = opt.isPlayer ? getCityCorps(state, target.id) : null;
+    if (defCorps) {
+      corpsAutoDefend(state, defCorps, fid, lead, target, atkIds, extras, reports);
+      return null;
+    }
     if (opt.isPlayer) {
       if (pendingDefense) return null;
       return {
@@ -3498,19 +3914,24 @@ window.GameEngine = (function () {
   }
 
   function advanceTurn(state) {
-    // 1. 先執行玩家設定「委任太守」的城池自動內政
+    const aiReports = [];
+    ensureRecapState(state);
+    // 1. 先執行玩家設定「委任太守」的城池自動內政（軍團的城由軍團處理）
+    ensureCorps(state);
     getFactionCities(state, state.playerFaction).forEach(c => {
+      if (getCityCorps(state, c.id)) return;
       if (c.delegated || (c.policy && c.policy !== 'manual')) {
         autoDomesticCity(state, c.id);
       }
     });
+    // 委任軍團：自動內政、調兵與出征
+    processCorps(state, aiReports);
 
     // 2. 電腦勢力執行內政與征戰（可能產生攻打玩家的守城戰！）
     let pendingDefense = null;
     const diff = DIFF_CONFIG[state.difficulty] || DIFF_CONFIG.normal;
     const aiFactions = Object.keys(state.factions).filter(fid => fid !== state.playerFaction && getFactionCities(state, fid).length > 0);
 
-    const aiReports = [];
     updateCoalition(state, diff, aiFactions, aiReports);
 
     for (const fid of aiFactions) {
@@ -3547,8 +3968,8 @@ window.GameEngine = (function () {
           if (launched >= diff.maxAttacks) break;
           if (usedTargets.has(opt.target.id) || opt.parts.some(p => usedCities.has(p.city.id))) continue;
           if (opt.target.owner === fid) continue;
-          if (opt.isPlayer && pendingDefense) continue;
-          const pd = aiExecuteAttack(state, fid, opt, pendingDefense);
+          if (opt.isPlayer && pendingDefense && !getCityCorps(state, opt.target.id)) continue;
+          const pd = aiExecuteAttack(state, fid, opt, pendingDefense, aiReports);
           if (pd) pendingDefense = pd;
           opt.parts.forEach(p => usedCities.add(p.city.id));
           usedTargets.add(opt.target.id);
@@ -3689,6 +4110,7 @@ window.GameEngine = (function () {
       if (triggeredEvent) state.lastEventTurn = state.turn;
     }
 
+    trackMilestones(state);
     checkEndState(state);
     autoSave(state);
 
@@ -3706,7 +4128,7 @@ window.GameEngine = (function () {
     };
   }
 
-  function resolveAiVsAiBattle(state, fromCity, toCity, atkIds, sendTroops, foodCost, extraParts = []) {
+  function resolveAiVsAiBattle(state, fromCity, toCity, atkIds, sendTroops, foodCost, extraParts = [], mods = {}) {
     fromCity.troops = Math.max(200, fromCity.troops - sendTroops);
     fromCity.food = Math.max(0, fromCity.food - foodCost);
 
@@ -3719,8 +4141,8 @@ window.GameEngine = (function () {
       atkPower += aiAtkPower(send, p.city.morale);
     });
     if ((extraParts || []).length > 0) atkPower *= 1.08;
-    atkPower *= (0.9 + Math.random() * 0.25);
-    const defPower = aiDefPower(toCity) * (0.9 + Math.random() * 0.25);
+    atkPower *= (0.9 + Math.random() * 0.25) * (mods.atkMul || 1);
+    const defPower = aiDefPower(toCity) * (0.9 + Math.random() * 0.25) * (mods.defMul || 1);
 
     const atkName = state.factions[fromCity.owner].name;
     const defName = state.factions[toCity.owner].name;
@@ -3750,11 +4172,13 @@ window.GameEngine = (function () {
       if (rest.length === 0) {
         addChronicle(state, `【諸侯覆滅】${defName} 勢力已被 ${atkName} 徹底消滅！`);
       }
+      return { won: true, oldOwner, destroyed: rest.length === 0 };
     } else {
       toCity.troops = Math.max(500, Math.round(toCity.troops * 0.65));
       toCity.defense = Math.max(25, Math.round(toCity.defense * 0.9));
       fromCity.troops += Math.round(sendTroops * 0.35);
       addChronicle(state, `【僵持不下】${atkName} 進攻【${toCity.name}】遭 ${defName} 頑強擊退！`);
+      return { won: false, oldOwner: toCity.owner, destroyed: false };
     }
   }
 
@@ -4076,6 +4500,13 @@ window.GameEngine = (function () {
     getOfficerChildren,
     setHeir,
     getDesignatedHeir,
+    getCorpsList,
+    getCityCorps,
+    saveCorps,
+    disbandCorps,
+    CORPS_POLICIES,
+    MAX_CORPS,
+    getRecap,
     exportSaveText,
     importSaveText,
     getExportFileName,
