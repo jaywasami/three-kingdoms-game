@@ -399,23 +399,26 @@ window.GameData = (function () {
       name: '民國名將包',
       eraTag: '民國',
       icon: '🎖️',
-      desc: '孫立人、張自忠、薛岳、白崇禧、李宗仁、張靈甫、杜聿明、戴安瀾、蔡鍔、蔣百里、謝晉元等 15 位民國鐵血名將！',
+      desc: '孫中山、蔣中正、毛澤東、孫立人、張自忠、薛岳、白崇禧、李宗仁、張靈甫、杜聿明、戴安瀾、蔡鍔、蔣百里、謝晉元等 18 位民國領袖與鐵血名將！',
       officers: [
-        ['rc_sunliren',    '孫立人', 97, 88, 91, 82, 92, 'infantry', 'shenjiang', '東方隆美爾！仁安羌大捷與緬北反攻名揚世界的新一軍戰神！'],
-        ['rc_zhangzizhong','張自忠', 93, 93, 80, 74, 96, 'infantry', 'wushuang',  '棗宜會戰以身殉國的鐵血抗戰名將，忠烈浩氣震懾千秋！'],
-        ['rc_xueyue',      '薛岳',   98, 88, 94, 78, 90, 'infantry', 'shensuan',  '抗戰戰神！三次長沙大捷以「天爐戰法」殲敵無數！'],
-        ['rc_baichongxi',  '白崇禧', 95, 76, 97, 88, 88, 'archer',   'shensuan',  '小諸葛！北伐與抗戰時期智謀冠絕天下的桂系兵學名帥！'],
-        ['rc_lizongren',   '李宗仁', 93, 82, 88, 84, 92, 'infantry', 'bawang',    '台兒莊大捷親臨督戰大破強敵的桂系統帥！'],
-        ['rc_zhanglingfu', '張靈甫', 90, 92, 78, 66, 84, 'cavalry',  'jixing',    '抗戰虎將，萬家嶺大捷奇襲張古山立下赫赫奇功！'],
-        ['rc_duyuming',    '杜聿明', 92, 84, 86, 76, 84, 'cavalry',  'shenjiang', '崑崙關大捷統帥第五軍勇克天險的裝甲名將！'],
-        ['rc_daianlan',    '戴安瀾', 91, 89, 84, 72, 92, 'infantry', 'tiebi',     '海鷗將軍！遠征軍同古保衛戰力抗強敵、鐵骨錚錚！'],
-        ['rc_weilihuang',  '衛立煌', 92, 84, 86, 78, 86, 'infantry', 'dongcha',   '衛虎將軍！忻口會戰與滇西反攻克松山騰衝的名帥！'],
-        ['rc_fuzuoyi',     '傅作義', 93, 82, 86, 84, 88, 'archer',   'tiebi',     '涿州守城與綏遠百靈廟大捷威震塞外的守城奇將！'],
-        ['rc_caie',        '蔡鍔',   95, 84, 94, 90, 96, 'cavalry',  'jixing',    '護國軍神！雲南起義護國討袁、一代青年兵學泰斗！'],
-        ['rc_jiangbaili',  '蔣百里', 86, 48, 98, 92, 92, 'archer',   'shensuan',  '民國第一兵學泰斗！著《國防論》預見持久戰大勢的戰略大師！'],
-        ['rc_songzheyuan', '宋哲元', 88, 90, 74, 70, 86, 'infantry', 'huchi',     '喜峰口大刀隊夜襲破敵的西北軍鐵血悍將！'],
-        ['rc_jihongchang', '吉鴻昌', 88, 92, 72, 66, 90, 'cavalry',  'wushuang',  '察哈爾收復多倫的鐵血猛將，恨不抗日死、豪氣干雲！'],
-        ['rc_xiejinyuan',  '謝晉元', 90, 86, 82, 74, 96, 'infantry', 'tiebi',     '八百壯士死守四行倉庫、名震中外的鐵壁英雄！']
+        ['rc_sunzhongshan',   '孫中山', 84, 52, 96, 99, 100, 'infantry', 'renzheng',  '中華民國國父！奔走革命推翻帝制、著《建國方略》，以「天下為公」感召四方豪傑！'],
+        ['rc_jiangzhongzheng','蔣中正', 95, 78, 88, 90,  94, 'infantry', 'bawang',    '黃埔軍校首任校長、國民革命軍總司令！誓師北伐統一全國、領導抗戰堅苦卓絕！'],
+        ['rc_maozedong',      '毛澤東', 97, 64, 99, 96,  98, 'infantry', 'shensuan',  '深諳游擊戰與運動戰的大戰略家！四渡赤水出奇兵、著《論持久戰》克敵制勝！'],
+        ['rc_sunliren',       '孫立人', 97, 88, 91, 82,  92, 'infantry', 'shenjiang', '東方隆美爾！仁安羌大捷與緬北反攻名揚世界的新一軍戰神！'],
+        ['rc_zhangzizhong',   '張自忠', 93, 93, 80, 74,  96, 'infantry', 'wushuang',  '棗宜會戰以身殉國的鐵血抗戰名將，忠烈浩氣震懾千秋！'],
+        ['rc_xueyue',         '薛岳',   98, 88, 94, 78,  90, 'infantry', 'shensuan',  '抗戰戰神！三次長沙大捷以「天爐戰法」殲敵無數！'],
+        ['rc_baichongxi',     '白崇禧', 95, 76, 97, 88,  88, 'archer',   'shensuan',  '小諸葛！北伐與抗戰時期智謀冠絕天下的桂系兵學名帥！'],
+        ['rc_lizongren',      '李宗仁', 93, 82, 88, 84,  92, 'infantry', 'bawang',    '台兒莊大捷親臨督戰大破強敵的桂系統帥！'],
+        ['rc_zhanglingfu',    '張靈甫', 90, 92, 78, 66,  84, 'cavalry',  'jixing',    '抗戰虎將，萬家嶺大捷奇襲張古山立下赫赫奇功！'],
+        ['rc_duyuming',       '杜聿明', 92, 84, 86, 76,  84, 'cavalry',  'shenjiang', '崑崙關大捷統帥第五軍勇克天險的裝甲名將！'],
+        ['rc_daianlan',       '戴安瀾', 91, 89, 84, 72,  92, 'infantry', 'tiebi',     '海鷗將軍！遠征軍同古保衛戰力抗強敵、鐵骨錚錚！'],
+        ['rc_weilihuang',     '衛立煌', 92, 84, 86, 78,  86, 'infantry', 'dongcha',   '衛虎將軍！忻口會戰與滇西反攻克松山騰衝的名帥！'],
+        ['rc_fuzuoyi',        '傅作義', 93, 82, 86, 84,  88, 'archer',   'tiebi',     '涿州守城與綏遠百靈廟大捷威震塞外的守城奇將！'],
+        ['rc_caie',           '蔡鍔',   95, 84, 94, 90,  96, 'cavalry',  'jixing',    '護國軍神！雲南起義護國討袁、一代青年兵學泰斗！'],
+        ['rc_jiangbaili',     '蔣百里', 86, 48, 98, 92,  92, 'archer',   'shensuan',  '民國第一兵學泰斗！著《國防論》預見持久戰大勢的戰略大師！'],
+        ['rc_songzheyuan',    '宋哲元', 88, 90, 74, 70,  86, 'infantry', 'huchi',     '喜峰口大刀隊夜襲破敵的西北軍鐵血悍將！'],
+        ['rc_jihongchang',    '吉鴻昌', 88, 92, 72, 66,  90, 'cavalry',  'wushuang',  '察哈爾收復多倫的鐵血猛將，恨不抗日死、豪氣干雲！'],
+        ['rc_xiejinyuan',     '謝晉元', 90, 86, 82, 74,  96, 'infantry', 'tiebi',     '八百壯士死守四行倉庫、名震中外的鐵壁英雄！']
       ]
     }
   ].map(pack => ({
@@ -1162,11 +1165,14 @@ window.GameData = (function () {
     { id: 'kangxi_baojian',  name: '康熙天子佩劍', cat: 'weapon', icon: '👑', rarity: '神品', bonuses: { lea: 8, cha: 6 },  initOwner: 'qg_kangxi',      desc: '聖祖御駕親征葛爾丹之天子御劍，威懾四海！' },
     { id: 'xiangjun_binglu', name: '曾文正治軍書', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { pol: 9, int: 8 },  initOwner: 'qg_zengguofan',  desc: '曾國藩治軍理政心法，結硬寨打呆仗穩若磐石！' },
     { id: 'xiyu_kanyu',      name: '收復新疆輿圖', cat: 'relic',  icon: '🗺️', rarity: '神品', bonuses: { lea: 9, int: 6 },  initOwner: 'qg_zuozongtang', desc: '左宗棠抬棺出征平定西域的軍機輿圖，決勝千里！' },
-    // ==================== 民國名將專屬名器寶物（+4 件，共 48 件名器！） ====================
-    { id: 'zhongzheng_jian', name: '中正佩劍',   cat: 'weapon', icon: '⚔️', rarity: '神品', bonuses: { war: 8, lea: 6 },  initOwner: 'rc_sunliren',      desc: '民國名將獲頒之榮譽佩劍，鼓舞三軍士氣、所向披靡！' },
-    { id: 'dadao_blade',     name: '喜峰口大刀', cat: 'weapon', icon: '⚔️', rarity: '名品', bonuses: { war: 10, cha: 3 }, initOwner: 'rc_songzheyuan',   desc: '西北軍大刀隊夜襲破敵的鐵血重刀，近戰衝鋒銳不可當！' },
-    { id: 'guofang_book',    name: '國防論兵書', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { int: 11, pol: 6 }, initOwner: 'rc_jiangbaili',    desc: '蔣百里嘔心瀝血之現代戰略巨著，洞悉戰局決勝千里！' },
-    { id: 'tianlu_map',      name: '天爐戰法圖', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { lea: 10, int: 7 }, initOwner: 'rc_xueyue',        desc: '三次長沙大捷奇陣兵圖，誘敵深入、四面合圍殲敵無數！' }
+    // ==================== 民國名將專屬名器寶物（+7 件，共 51 件名器！） ====================
+    { id: 'sanmin_book',       name: '建國方略全書', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { pol: 10, cha: 10 }, initOwner: 'rc_sunzhongshan',    desc: '孫中山先生手著建國宏圖，安邦定國、萬民歸心！' },
+    { id: 'zhongzheng_jian',   name: '中正佩劍',     cat: 'weapon', icon: '⚔️', rarity: '神品', bonuses: { war: 8, lea: 7 },   initOwner: 'rc_jiangzhongzheng', desc: '黃埔軍校頒授之總司令榮譽佩劍，鼓舞三軍士氣、所向披靡！' },
+    { id: 'chijiuzhan_book',   name: '論持久戰兵書', cat: 'book',   icon: '📖', rarity: '神品', bonuses: { int: 11, lea: 8 },  initOwner: 'rc_maozedong',       desc: '洞悉敵我強弱轉化的戰略巨著，善以靈活機動克敵制勝！' },
+    { id: 'renanqiang_banner', name: '新一軍虎嘯旗', cat: 'relic',  icon: '🚩', rarity: '神品', bonuses: { lea: 9, war: 6 },   initOwner: 'rc_sunliren',        desc: '仁安羌大捷威震異域的新一軍戰旗，軍容赫赫銳不可當！' },
+    { id: 'dadao_blade',       name: '喜峰口大刀',   cat: 'weapon', icon: '⚔️', rarity: '名品', bonuses: { war: 10, cha: 3 },  initOwner: 'rc_songzheyuan',     desc: '西北軍大刀隊夜襲破敵的鐵血重刀，近戰衝鋒銳不可當！' },
+    { id: 'guofang_book',      name: '國防論兵書',   cat: 'book',   icon: '📖', rarity: '神品', bonuses: { int: 11, pol: 6 },  initOwner: 'rc_jiangbaili',      desc: '蔣百里嘔心瀝血之現代戰略巨著，洞悉戰局決勝千里！' },
+    { id: 'tianlu_map',        name: '天爐戰法圖',   cat: 'book',   icon: '📖', rarity: '神品', bonuses: { lea: 10, int: 7 },  initOwner: 'rc_xueyue',          desc: '三次長沙大捷奇陣兵圖，誘敵深入、四面合圍殲敵無數！' }
   ];
 
   const TREASURE_CATS = {
@@ -1241,6 +1247,9 @@ window.GameData = (function () {
     qg_shilang:        { name: '澎湖怒濤水師砲',   quote: '水師戰艦齊射如雷霆萬鈞，敵陣頓時崩潰！', dmgMul: 2.32, moraleDrop: 30, defBreak: 30 },
     qg_fengzicai:      { name: '鎮南關赤膊斬將',   quote: '「老夫年近七旬，誓與強敵決死！」老將衝鋒震破敵膽！', dmgMul: 2.42, moraleDrop: 36, defBreak: 22 },
     qg_liumingchuan:   { name: '滬尾保台鐵砲陣',   quote: '守台名將佈陣精妙、砲火齊鳴擊潰來敵！', dmgMul: 2.32, moraleDrop: 30, defBreak: 32 },
+    rc_sunzhongshan:   { name: '天下為公號召令',   quote: '「革命尚未成功，同志仍須努力！」萬眾一心士氣大振、敵軍聞風喪膽！', dmgMul: 2.35, moraleDrop: 40, defBreak: 24 },
+    rc_jiangzhongzheng:{ name: '黃埔北伐總動員',   quote: '「親愛精誠，誓師北伐！」總司令親督三軍、雷霆壓境！', dmgMul: 2.42, moraleDrop: 36, defBreak: 30 },
+    rc_maozedong:      { name: '四渡赤水奇兵陣',   quote: '「敵進我退，敵疲我打！」聲東擊西、神出鬼沒大破重圍！', dmgMul: 2.46, moraleDrop: 38, defBreak: 32 },
     rc_xueyue:         { name: '天爐戰法殲滅陣',   quote: '「長沙不失，敵必葬身天爐！」四面合圍殲敵無數！', dmgMul: 2.48, moraleDrop: 34, defBreak: 30 },
     rc_sunliren:       { name: '新一軍雷霆閃擊',   quote: '「狹路相逢勇者勝！」仁安羌鐵師破竹長驅！', dmgMul: 2.45, moraleDrop: 32, defBreak: 28 },
     rc_baichongxi:     { name: '小諸葛奇謀決策',   quote: '「兵貴神速，以奇制勝！」料敵機先粉碎敵軍！', dmgMul: 2.35, moraleDrop: 34, defBreak: 30 },
@@ -1764,6 +1773,9 @@ window.GameData = (function () {
     { a: 'qg_zengguofan', b: 'qg_zuozongtang', type: 'sworn', label: '晚清中興' },
     { a: 'qg_zengguofan', b: 'qg_hulinyi', type: 'sworn', label: '湘軍雙擘' },
     // 民國羈絆
+    { a: 'rc_sunzhongshan', b: 'rc_jiangzhongzheng', type: 'sworn', label: '黃埔薪火' },
+    { a: 'rc_sunzhongshan', b: 'rc_caie', type: 'sworn', label: '辛亥護國' },
+    { a: 'rc_jiangzhongzheng', b: 'rc_xueyue', type: 'sworn', label: '北伐抗戰' },
     { a: 'rc_lizongren', b: 'rc_baichongxi', type: 'sworn', label: '李白雙帥' },
     { a: 'rc_sunliren', b: 'rc_daianlan', type: 'sworn', label: '遠征雙傑' },
     { a: 'rc_xueyue', b: 'rc_zhangzizhong', type: 'sworn', label: '抗戰鐵血' }
