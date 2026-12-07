@@ -2,7 +2,7 @@
 // 第一次打開遊戲時，把遊戲檔案與武將頭像存進手機；之後沒有網路也能玩。
 // 有網路時一律先抓最新的程式，所以遊戲更新後，玩家下次打開就是新版。
 const CORE_CACHE = 'sanguo-core-2c378e1c8e';
-const PORTRAIT_CACHE = 'sanguo-portraits-1affcf2351';
+const PORTRAIT_CACHE = 'sanguo-portraits-4c6631b285';
 const CORE_FILES = [
   "./",
   "index.html",
